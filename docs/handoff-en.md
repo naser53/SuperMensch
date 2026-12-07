@@ -352,6 +352,9 @@ Two orders work, and you can switch at any time:
   (owner, 2026-11-03: tapping field 12 after 9 to 10 did nothing). Keeping the moved piece selected
   with its next field in yellow was tried and dropped the same day: on the phone no tap was taken.
 * **Three dice** (stuck, card, castle break): click the two dice to keep; *Second try* where allowed.
+  A click on a piece before two dice are kept does nothing to the game: the three dice shake, a big red
+  arrow comes from the far side (the board's middle) and points at them, and "Choose two dice" shows
+  at the top (issue #130; `Board3D.nudgeDice`, `Look.KEEP_HINT`).
 * **Hunter:** with a 6, a pale waiting hunter with "?" stands on the gate; click it, then choose
   forward / backward.
 * **Undo:** always visible; active only after the first move of a two-dice throw and before the

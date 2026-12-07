@@ -886,6 +886,12 @@ class App {
       if (o) this.choose(o);
       return;
     }
+    if (g && hit && hit.piece && g.pending && g.pending.kind === "keep" && !g.players[g.turn].isAi
+        && g.pending.options.some(o => Array.isArray(o.payload))) {   // two of three dice come first (issue #130)
+      this.board.nudgeDice();
+      this.flash(this.T("keep_first"));
+      return;
+    }
     if (!g || !hit || !g.pending || g.pending.kind !== "play" || g.players[g.turn].isAi || sel.list || sel.ambig) return;
     const shown = sel.picks.length ? sel.picks[sel.picks.length - 1].state : g.state;
     if (hit.target !== undefined && sel.piece) {     // a highlighted field of the selected piece

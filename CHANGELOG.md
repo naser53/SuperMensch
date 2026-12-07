@@ -4,6 +4,12 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.3.3 (2026-12-07)
+
+* Three dice: a click on a piece before two of the three dice are kept is not played; the dice
+  shake, a big arrow comes from the far side and points at them, and "Choose two dice" shows
+  (issue #130). Timing, size and color in `Look.KEEP_HINT` (`js/look.js`).
+
 ## v3.3.2 (2026-11-11)
 
 * Linux server: the game's TURN (coturn) has its own service `supermensch-turn` and config

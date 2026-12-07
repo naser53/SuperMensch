@@ -26,6 +26,10 @@ export const Look = {
   HEAD_RING: { FROM: 0.2, TO: 0.75, MODE: "move", STACK_N: 5 },
   HEAD_GLOW: { OPACITY0: 0.45, OPACITY1: 1, SCALE0: 0.7, SCALE1: 1.35, SPAN: 1 },
   RING_COLORS: ["#9ff0f0", "#ffd84a", "#ffb3e0", "#1f3a93", "#ffe066", "#ff9f8a", "#b6ffb0", "#8fdcff"],
+  // three dice, a piece clicked before two dice are kept (issue #130): the dice shake (SHAKE_MS long,
+  // SHAKE_AMP board units side to side, SHAKE_TURN radians of wobble) and a big arrow (SIZE px long,
+  // COLOR) comes from the far side of the dice, from DIST px away, and points at them for ARROW_MS
+  KEEP_HINT: { SHAKE_MS: 650, SHAKE_AMP: 0.12, SHAKE_TURN: 0.35, ARROW_MS: 1800, SIZE: 150, DIST: 170, COLOR: "#e0352b" },
   // the online server (v2); a page served by another host (such as the downloaded file) asks it
   SERVER_URL: "https://supermensch-dev.ndaneshi.workers.dev",
   // voice chat in online games (js/voice.js): the microphone's bit rate (Opus, bit/s; about 15 MB an
