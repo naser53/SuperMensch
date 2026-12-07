@@ -1483,10 +1483,56 @@ export class Board3D {
 
   glowDice(ms) { this.diceGlowUntil = performance.now() + ms; }
 
+  // Three dice, and a piece was clicked before two of them were kept (issue #130): the dice
+  // shake, and a big arrow comes from the far side of the dice (from the board's middle, as the
+  // screen shows it) and points at them. Timing, size and color: Look.KEEP_HINT.
+  nudgeDice() {
+    const H = Look.KEEP_HINT, now = performance.now();
+    if (!this.dice.length || this.dice.some(d => d.throw)) return;
+    this.diceShake = { t0: now, until: now + H.SHAKE_MS };
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const toScreen = v => { v = v.clone().project(this.camera); return [rect.left + (v.x + 1) / 2 * rect.width, rect.top + (1 - v.y) / 2 * rect.height]; };
+    const rest = this.diceRest(), mid = new THREE.Vector3();
+    for (const r of rest) mid.add(r.pos);
+    mid.divideScalar(rest.length);
+    const [x, y] = toScreen(mid);
+    const [cx, cy] = toScreen(new THREE.Vector3(0, this.surfaceY(), 0));
+    let dx = x - cx, dy = y - cy, len = Math.hypot(dx, dy);
+    if (len < 1) { dx = 0; dy = 1; len = 1; }             // dice in the middle: come from above
+    dx /= len; dy /= len;
+    const half = rest.length * 0.6 * this.data.dice[0].size * rest[0].scale * this.pxPerUnit(mid);
+    const gap = Math.max(26, Math.min(70, half * 0.55));  // the tip stops short of the dice
+    const L = H.SIZE, ang = Math.atan2(dy, dx) * 180 / Math.PI;
+    const el = document.createElement("div");
+    el.className = "keep-arrow";
+    el.style.width = L + "px";
+    el.style.height = L * 0.5 + "px";
+    el.innerHTML = `<svg viewBox="0 0 100 50" width="${L}" height="${L * 0.5}"><path d="M4 18h58V4l34 21-34 21V32H4z" fill="${H.COLOR}" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>`;
+    // the arrow's tip sits at (x, y) minus the gap; it points along (dx, dy)
+    const tipX = x - dx * gap, tipY = y - dy * gap;
+    const at = d => `translate(${tipX - dx * d - L}px, ${tipY - dy * d - L * 0.25}px) rotate(${ang}deg)`;
+    el.style.transformOrigin = "100% 50%";
+    document.body.appendChild(el);
+    const anim = el.animate([
+      { transform: at(H.DIST), opacity: 0.3 },
+      { transform: at(0), opacity: 1, offset: 0.16 },
+      { transform: at(L * 0.18), opacity: 1, offset: 0.34 },
+      { transform: at(0), opacity: 1, offset: 0.46 },
+      { transform: at(L * 0.18), opacity: 1, offset: 0.58 },
+      { transform: at(0), opacity: 1, offset: 0.7 },
+      { transform: at(0), opacity: 0 },
+    ], { duration: H.ARROW_MS, easing: "ease-out", fill: "forwards" });
+    anim.onfinish = () => el.remove();
+    this.keepArrow = el;
+  }
+
   stepDice(now, k) {
     const rest = this.diceRest();
     const glow = now < (this.diceGlowUntil || 0);
+    const sh = this.diceShake && now < this.diceShake.until ? this.diceShake : null;
+    if (!sh) this.diceShake = null;
     this.dice.forEach((d, i) => {
+      if (d.shakeOff) { d.grp.position.sub(d.shakeOff); d.grp.rotation.y = 0; d.shakeOff = null; }
       const r = rest[i], st = d.state;
       const lift = st === "sel" ? 0.3 : 0;
       d.scale += (r.scale - d.scale) * k;
@@ -1515,6 +1561,14 @@ export class Board3D {
       } else {
         const tg = r.pos.clone().setY(r.pos.y + lift);
         d.grp.position.lerp(tg, Math.min(1, k * 1.4));
+        if (sh) {                                           // shaking: "choose two dice first"
+          const H = Look.KEEP_HINT, u = (now - sh.t0) / H.SHAKE_MS, fade = 1 - u;
+          const w = Math.sin(u * Math.PI * 9 + i * 1.3) * fade;
+          const { dir } = this.diceSpot(this.diceColors);
+          d.shakeOff = new THREE.Vector3(dir[0] * H.SHAKE_AMP * w, Math.abs(w) * H.SHAKE_AMP * 0.6, dir[1] * H.SHAKE_AMP * w);
+          d.grp.position.add(d.shakeOff);
+          d.grp.rotation.y = H.SHAKE_TURN * Math.sin(u * Math.PI * 7 + i) * fade;
+        }
       }
       d.cube.scale.setScalar(this.data.dice[0].size * d.scale);
       d.hit.scale.setScalar(d.scale);
