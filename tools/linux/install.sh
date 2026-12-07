@@ -15,7 +15,7 @@
 #   /etc/supermensch.env          PORT, DATA_DIR, ADMIN_KEY, and the voice settings (voice.sh)
 #   supermensch.service           the server (server/node/main.mjs) on port 80, restarted on failure
 #   caddy (with DOMAIN)           HTTPS for DOMAIN (/etc/caddy/sites/supermensch.caddy), passed on to the game
-#   supermensch-update.timer      every 2 minutes: a new commit on main is pulled, built and started
+#   supermensch-update.timer      every minute: a new commit on main is pulled, built and started
 #   coturn and voice settings     voice chat on this server alone (tools/linux/voice.sh)
 #   supermensch-update, supermensch-copy, supermensch-voice   commands (update now; copy the games
 #                                 from Cloudflare; set up voice chat again)
@@ -139,11 +139,11 @@ ExecStart=/usr/local/bin/supermensch-update
 UNIT
 cat > /etc/systemd/system/$SVC-update.timer <<UNIT
 [Unit]
-Description=SuperMensch: look for a new version every 2 minutes
+Description=SuperMensch: look for a new version every minute
 
 [Timer]
 OnBootSec=1min
-OnUnitActiveSec=2min
+OnUnitActiveSec=1min
 
 [Install]
 WantedBy=timers.target
