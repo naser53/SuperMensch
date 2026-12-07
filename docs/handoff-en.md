@@ -840,7 +840,7 @@ from the same code. The last Cloudflare-only version is tag `v3.2.34`.
 * **Install** (Ubuntu, as root): `curl -fsSL https://raw.githubusercontent.com/naser53/SuperMensch/main/tools/linux/install.sh | sudo bash`.
   It installs Node, clones `main` to `/opt/supermensch/app`, builds, writes `/etc/supermensch.env`
   (PORT=80, DATA_DIR=/var/lib/supermensch, ADMIN_KEY, later the voice keys) and starts
-  `supermensch.service`. **Updates:** `supermensch-update.timer` looks at `main` every 2 minutes; a new
+  `supermensch.service`. **Updates:** `supermensch-update.timer` looks at `main` every minute; a new
   commit is pulled, built and started. So a push to `main` updates both servers.
 * **Copy of the games:** admin routes `export` (the lobby's tables and every room's `meta` and
   `events`) and `import` (replaces the lobby, writes the rooms). On the Linux server `sudo supermensch-copy`
