@@ -2,6 +2,9 @@
 # Take a new version of SuperMensch from main, if there is one: pull, build, restart.
 # Run by supermensch-update.timer every 2 minutes (and by hand: sudo supermensch-update).
 set -euo pipefail
+# one run at a time: a build can take longer than the timer (or a cron line next to another app's update)
+exec 9>/run/supermensch-update.lock
+flock -n 9 || exit 0
 APP=/opt/supermensch/app SVC=supermensch BRANCH="${BRANCH:-main}"
 as() { runuser -u "$SVC" -- env HOME=/opt/supermensch "$@"; }
 cd "$APP"
