@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Copy every room, user and setting from the Cloudflare server to this one (sudo supermensch-copy).
-# This server's rooms list is replaced by the copy. Asks for the Cloudflare admin key.
+# Copy every room, user and setting from another SuperMensch server to this one
+# (sudo supermensch-copy https://other.server). This server's rooms list is replaced by the copy.
+# Asks for the other server's admin key.
 set -euo pipefail
-FROM="${1:-https://supermensch-dev.ndaneshi.workers.dev}"
+FROM="${1:?usage: supermensch-copy <address of the other server>}"
 set -a; . /etc/supermensch.env; set +a
 read -r -s -p "Admin key of $FROM: " FROM_KEY </dev/tty; echo
 FROM_KEY=$(printf '%s' "$FROM_KEY" | tr -d '\r')

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Voice chat on the Linux server (sudo supermensch-voice; install.sh runs it too). Nothing from
-# Cloudflare (owner, 2026-11-10): the game server relays the voices itself (server/node/sfu.mjs),
+# Voice chat on the Linux server (sudo supermensch-voice; install.sh runs it too). The game server
+# relays the voices itself (owner, 2026-11-10; server/node/sfu.mjs),
 # and coturn on this machine is the TURN relay for networks that block direct connections (peer to
 # peer mode, and phones behind strict routers). Sets up, and may be run again at any time:
 #   supermensch-turn  the game's own coturn (its own service and /etc/supermensch-turn.conf, so another
@@ -9,7 +9,7 @@
 #                     49160-49359/udp, with a shared secret: the game hands out short-lived passwords
 #                     made from it
 #   /etc/supermensch.env   VOICE_PORTS (the relay's UDP ports, 40000-40199), VOICE_IP (this
-#                     server's public address), TURN_SECRET, TURN_HOST, TURN_PORT; old Cloudflare keys removed
+#                     server's public address), TURN_SECRET, TURN_HOST, TURN_PORT
 #   the firewall (ufw, when it is on): those ports open
 # The browser opens the microphone only over HTTPS (install.sh with DOMAIN=...).
 set -euo pipefail
@@ -93,7 +93,6 @@ systemctl enable -q supermensch-turn
 systemctl restart supermensch-turn
 
 echo "== settings ($ENVF)"
-sed -i '/^REALTIME_APP_ID=/d; /^REALTIME_APP_TOKEN=/d; /^TURN_KEY_ID=/d; /^TURN_KEY_TOKEN=/d' "$ENVF"   # Cloudflare: not used here
 setkey VOICE_PORTS "$VOICE_PORTS"
 setkey VOICE_IP "$ip"
 setkey TURN_SECRET "$secret"

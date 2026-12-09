@@ -1,12 +1,12 @@
-// SuperMensch online server (Cloudflare Worker; the same code runs on a Linux server through
-// server/node/, which gives it what Cloudflare gives a Worker).
-//   Lobby     one Durable Object: users, the list of games and their results
-//   GameRoom  one Durable Object per game: setup, events, the devices' WebSockets
+// SuperMensch online server, run on Linux by server/node/main.mjs (its storage and sockets come from
+// server/node/runtime.mjs).
+//   Lobby     one stored object: users, the list of games and their results
+//   GameRoom  one stored object per game: setup, events, the devices' WebSockets
 // Pages come from server/public: / is the game (built from js/, with the room list on its first
 // page), /admin the admin page (its API is in admin.js). Security is light on purpose (family use): no passwords for
 // players; only the admin key (secret ADMIN_KEY) renames users and makes and deletes rooms.
 
-import { DurableObject } from "cloudflare:workers";
+import { StoredObject } from "./stored.js";
 import { Config } from "../js/config.js";
 import { OPEN_DAYS, cleanOpenDays, PasskeyGate, Room, USERS, checkSetup, claimSeats, cleanName, cleanRules, isGameId, newGameId, newPasskey, nextName, rulesFor } from "./core.js";
 import { adminApi } from "./admin.js";
@@ -113,7 +113,7 @@ async function api(req, env, url) {
   return fail("not found", 404);
 }
 
-export class Lobby extends DurableObject {
+export class Lobby extends StoredObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -404,7 +404,7 @@ export class Lobby extends DurableObject {
 //                   { t: "rtc", from, to, desc }             peer to peer: another device's offer or answer
 // Voice signalling goes over HTTP (POST /api/games/<ID>/voice, GameRoom.voice), as the SFU answers it;
 // peer to peer, the offers and answers go between the devices over the WebSocket.
-export class GameRoom extends DurableObject {
+export class GameRoom extends StoredObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -800,14 +800,14 @@ export class GameRoom extends DurableObject {
     if (!ws) throw new Error("voice: not in this game");
     const vi = await this._voiceInfo();
     if (!vi.on) throw new Error("voice: off");
-    const api = sfu(this.env);
+    const api = () => sfu(this.env);            // the relay, only when it is used
     let a = ws.deserializeAttachment() || {};
     const sid = body.op === "ice" || body.op === "session" ? null : cleanId(body.sid);
     if (body.op !== "ice" && body.op !== "session" && !(a.sessions || []).includes(sid)) throw new Error("voice: unknown session");
     if (body.op === "ice") return { iceServers: await iceFor(this.env) };
     const p2p = vi.mode === "p2p";
     if (body.op === "session") {
-      const sessionId = p2p ? crypto.randomUUID().replace(/-/g, "") : await api.session();
+      const sessionId = p2p ? crypto.randomUUID().replace(/-/g, "") : await api().session();
       a = ws.deserializeAttachment() || {};
       ws.serializeAttachment({ ...a, sessions: [...(a.sessions || []), sessionId].slice(-4) });
       return { sessionId };
@@ -817,7 +817,7 @@ export class GameRoom extends DurableObject {
       const track = cleanId(body.track), mid = cleanId(String(body.mid));
       if (!track || !mid || (!p2p && typeof body.sdp !== "string")) throw new Error("voice: bad request");
       if (a.voice) await this._voiceStop(ws);         // one microphone per device
-      const r = p2p ? {} : await api.push(sid, body.sdp, [{ mid, trackName: track }]);   // peer to peer: only listed
+      const r = p2p ? {} : await api().push(sid, body.sdp, [{ mid, trackName: track }]);   // peer to peer: only listed
       a = ws.deserializeAttachment() || {};
       ws.serializeAttachment({ ...a, voice: { sid, track, mid, muted: !!body.muted, mode: vi.mode } });
       this._voicesAll();
@@ -829,12 +829,12 @@ export class GameRoom extends DurableObject {
       const tracks = (Array.isArray(body.tracks) ? body.tracks : []).slice(0, 8)
         .filter(t => t && open.some(v => v.sid === t.sessionId && v.track === t.trackName && v.sid !== sid));
       if (!tracks.length) throw new Error("voice: nothing to hear");
-      const r = await api.pull(sid, tracks);
+      const r = await api().pull(sid, tracks);
       return { sessionDescription: r.sessionDescription, tracks: r.tracks, requiresImmediateRenegotiation: r.requiresImmediateRenegotiation };
     }
     if (body.op === "renegotiate") {
       if (typeof body.sdp !== "string") throw new Error("voice: bad request");
-      await api.renegotiate(sid, body.sdp);
+      await api().renegotiate(sid, body.sdp);
       return { ok: true };
     }
     throw new Error("voice: unknown request");

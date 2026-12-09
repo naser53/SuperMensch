@@ -1,4 +1,4 @@
-// Server logic with no Cloudflare parts, so Node tests can run it: game ids, setup checks,
+// Server logic with no storage or sockets, so Node tests can run it: game ids, setup checks,
 // and a room (one online game) that throws the dice and answers for the computer players.
 
 import { ENGINE_LEVELS, engineFor } from "../js/ai.js";

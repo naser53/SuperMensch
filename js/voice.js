@@ -1,6 +1,6 @@
 // Voice chat in online games (v3.0.0). Two modes (the admin picks one, server/voice.js):
-// "relay": the page sends its microphone once to an SFU (the Linux server's own, or Cloudflare
-// Realtime) and pulls the other devices' microphones from it (the server checks every request):
+// "relay": the page sends its microphone once to the server's own SFU (server/node/sfu.mjs)
+// and pulls the other devices' microphones from it (the server checks every request):
 //   mic     one sendonly RTCPeerConnection with this device's microphone (only if it may talk)
 //   listen  one RTCPeerConnection that receives every other open microphone of the room
 // "p2p" (v3.3.0): no SFU. A listening device opens one receive-only connection to each open

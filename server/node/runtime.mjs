@@ -1,8 +1,7 @@
-// The part of Cloudflare's runtime that server/worker.js uses, for the Linux server (owner,
-// 2026-11-10: the game runs on Cloudflare and on the owner's Linux server, from the same code).
-//   Namespace  a Durable Object binding (env.LOBBY, env.ROOM): one object per name, made when first
+// The runtime server/worker.js uses on the Linux server (owner, 2026-11-10):
+//   Namespace  the stored objects of one kind (env.LOBBY, env.ROOM): one object per name, made when first
 //              asked for, each with its own SQLite file (node:sqlite) under the data folder
-//   Socket     a device's WebSocket as a Durable Object sees it (attachments, send, close)
+//   Socket     a device's WebSocket as a stored object sees it (attachments, send, close)
 // Objects live in this one process, so a call to another object is a plain call.
 import fs from "node:fs";
 import path from "node:path";
@@ -10,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 
 const sqlValue = v => (typeof v === "boolean" ? (v ? 1 : 0) : v === undefined ? null : v);
 
-// ctx.storage.sql of a Durable Object
+// ctx.storage.sql of a stored object
 class Sql {
   constructor(storage) { this.storage = storage; }
   exec(query, ...params) {
@@ -42,7 +41,7 @@ class Storage {
   }
 }
 
-// a device's WebSocket (the "ws" package) as Cloudflare hands it to a Durable Object
+// a device's WebSocket (the "ws" package) as a stored object sees it
 export class Socket {
   constructor(ws) { this.ws = ws; this.att = null; }
   send(data) {
@@ -61,7 +60,7 @@ class Ctx {
 }
 
 export class Namespace {
-  // cls: the Durable Object class; dir: its folder under the data folder; env: the Worker's env
+  // cls: the stored object's class; dir: its folder under the data folder; env: the server's env
   constructor(cls, dir, env) { this.cls = cls; this.dir = dir; this.env = env; this.objects = new Map(); }
   idFromName(name) { return String(name); }
 
@@ -77,7 +76,7 @@ export class Namespace {
     return o;
   }
 
-  // a stub: every method call returns a promise, as a call to a Durable Object does
+  // a stub: every method call returns a promise
   get(id) {
     const obj = () => this.object(id);
     return new Proxy({}, {
@@ -90,7 +89,7 @@ export class Namespace {
   }
 }
 
-// One WebSocket event at a time per object, in order (as Cloudflare delivers them).
+// One WebSocket event at a time per object, in order.
 export function queued(obj, fn) {
   const p = obj._queue.then(fn, fn);
   obj._queue = p.catch(e => console.error(e));

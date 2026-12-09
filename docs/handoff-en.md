@@ -527,7 +527,7 @@ npm run build       # server/public/index.html (the game page of the server)
 ```
 * During development serve the folder (`npx serve .`) and open `index.html`.
 * Every push to `main` runs CI: tests, 3 simulated games, build; a new version gets a release with its
-  notes only (no game file, no `latest` release since v3.2.0). `server.yml` deploys the server.
+  notes only (no game file, no `latest` release since v3.2.0). The Linux server pulls `main` (12.4).
 * No GitHub Pages: its workflow was removed (owner, 2026-11-05); the game is the release file and the online server.
 * Browser checks were done with Playwright + Chromium (swiftshader WebGL); keep screenshots out
   of the repo (`*.png` is in `.gitignore`).
@@ -692,9 +692,9 @@ earlier sketch (browser dice, PINs).
   `board`; the 4-color board keeps its cream and red while they are at default). The points ring
   and bar of a pawn per color too (owner, 2026-11-09: `Look.RING_COLORS` = `Config.RING_COLORS`,
   `cleanRings`, settings key `rings`, defaults sent as `ringDefaults`; called Ring on the admin page and shown beside the piece colors, one row per color, since v3.2.28; since v3.2.29 every color picker on that tab has its code (#rrggbb) in a box under it, to copy or type; since v3.2.30 the rings follow a change at once, also in a game already open: one shared material per color, `RING_MATS` in render3d.js). `/play?…`
-  redirects to `/?…`. The game finds the server through `apiBase()`: its own host on workers.dev,
-  else `Config.SERVER_URL` (the API sends CORS headers, so the downloaded file can reach it).
-* **Cloudflare Workers + Durable Objects** (SQLite): `Lobby` (users, games, results) and one
+  redirects to `/?…`. The game finds the server through `apiBase()`: the host that served the built page,
+  else `Config.SERVER_URL` (the development page; the API sends CORS headers).
+* **Stored objects** (SQLite, `server/node/runtime.mjs`): `Lobby` (users, games, results) and one
   `GameRoom` per game. Each game has a GameID (`K7QX-42`, made by the server) and a GameName
   (typed by its creator); the lobby lists open games (idle `openDays` days, default 7, set by the admin under the room list, 0 = always → off the list, kept in history; a fixed 24 h until v3.2.32).
 * **The server throws the dice** (crypto) and checks every move with the same engine (`Room` in
@@ -718,12 +718,11 @@ earlier sketch (browser dice, PINs).
   as computer players on this device; server events are played one by one in `tick` → `nextEvent`) · M3 seats on one device, reconnect · M4 scores and history pages ·
   M5 lobby in the panel. Released early as v2.0.0 (owner) after M2 plus room makers and admin delete;
   M3 to M5 come as v2.x.
-* Code: `server/worker.js` (routes, both Durable Objects, WebSocket protocol in its comments),
+* Code: `server/worker.js` (routes, both stored objects on `StoredObject` in `server/stored.js`, WebSocket protocol in its comments),
   `server/admin.js` (the `/api/admin/*` routes, called by the worker after the admin key check),
-  `server/core.js` (no Cloudflare parts, tested in `tests/server.test.mjs`), `server/public/`
-  (pages; the admin page is `admin.html`; its script `js/admin-page.js` is bundled by `npm run build` into `server/public/admin-page.js`, not in Git), `wrangler.toml`, `.github/workflows/server.yml` (deploys from `v2`; secrets
-  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ADMIN_KEY`).
-* Local: put `ADMIN_KEY=...` in `.dev.vars`, run `npx wrangler dev`, open http://localhost:8787.
+  `server/core.js` (no storage or sockets, tested in `tests/server.test.mjs`), `server/public/`
+  (pages; the admin page is `admin.html`; its script `js/admin-page.js` is bundled by `npm run build` into `server/public/admin-page.js`, not in Git).
+* Local: `npm run build`, then `ADMIN_KEY=... node server/node/main.mjs`, open http://localhost:8080.
 * **Colors on the first page** (owner, 2026-11-01): after tapping a name, a child picks the
   seat's colors on a small picture of the board (`roomColorsHtml`: each yard is a button, as the
   3D view first shows the board) (two in the two-color game; a tap replaces the older one) until a person makes
@@ -734,14 +733,14 @@ earlier sketch (browser dice, PINs).
   `{t:"recolor"}` and load the new state. The admin page has no per-room color choice (only the server-wide piece colors).
 * Git (owner, 2026-11-01, from v2.1.0): one long-lived branch, `main`. Each piece of work is a
   short branch with a PR into `main`; the branch is deleted after the merge. A push to `main`
-  publishes `latest`, makes a release when the version is new, and deploys the server. The old
+  makes a release when the version is new; the Linux server pulls it within a minute. The old
   `v2` branch is no longer used.
 
 ### 12.1 Reading a live game from a Claude thread (owner, 2026-11-01)
 `GET /api/games/<ID>` returns `{ setup, events, fp, ... }` with no key (fine by the owner: anyone
 with the GameID may read the moves). A thread fetches it and rebuilds the game with `Table.replay`
-(as `tools/replay.mjs` does) to answer the owner's questions. The cloud environment allows the host
-`supermensch-dev.ndaneshi.workers.dev`. No timestamps, connection or browser logs are stored, and
+(as `tools/replay.mjs` does) to answer the owner's questions. The owner's server is
+`sm.wiengame.com` (12.4). No timestamps, connection or browser logs are stored, and
 the owner does not want them. Debug mode stays off by default and hidden in the online game.
 
 The owner and Claude talk about a game with these commands. They run on a **local copy**; the game
@@ -758,17 +757,13 @@ Purple, so it cannot also mean "piece".
 ### 12.2 Voice chat (v3.0.0; owner, 2026-11-04)
 The owner wanted group voice like WhatsApp, also from countries that block direct internet calls
 (Iran, UAE, China). The version is 3.0.0 to mark it (owner).
-* **Relay:** every device sends its microphone once to **Cloudflare Realtime SFU**, which passes it on
-  to the other devices (lighter than every device calling every other one, and it works where direct
-  calls are blocked). With a **Realtime TURN** key the page also gets TURN servers (UDP, TCP and TLS on
-  443, which looks like ordinary HTTPS); no promise for Iran or China. Free allowance: 1,000 GB a month
-  for SFU and TURN together; Opus at about 32 kbit/s is about 15 MB an hour per speaker.
-* **Secrets** (repository secrets, put on the Worker by `server.yml`): `REALTIME_APP_ID`,
-  `REALTIME_APP_TOKEN` (needed), `TURN_KEY_ID`, `TURN_KEY_TOKEN` (optional). `REALTIME_API` is for
-  tests only (another SFU address).
+* **Relay:** every device sends its microphone once to the server's own relay (`server/node/sfu.mjs`,
+  12.4), which passes it on to the other devices (lighter than every device calling every other one).
+  TURN is the server's own coturn; no promise for Iran or China. Opus at about 32 kbit/s is about
+  15 MB an hour per speaker.
 * **Admin:** a **Voice** tick per player (Lobby `users.voice`, `POST /api/admin/uservoice {id, on}`)
   and a server-wide switch, on by default (`settings` key `voice`, `POST /api/admin/voice {on}`;
-  `/api/settings` gives `voice: {on, ready}`, ready = the SFU secrets are there). A change reaches the
+  `/api/settings` gives `voice: {on, ready, relay, mode}`). A change reaches the
   open rooms at once (`GameRoom.voiceRefresh`): microphones no longer allowed are closed.
 * **Who:** a device may talk when the switch is on and one of its seats belongs to a ticked player
   (`voiceCan` in `server/voice.js`). Every device in the room hears the others (owner's plan: the tick
@@ -780,13 +775,13 @@ The owner wanted group voice like WhatsApp, also from countries that block direc
   packets' audio level, `getSynchronizationSources`), thresholds in `Config.VOICE`. A small speaker on
   another talker's chip mutes them on this device only (grey when they muted themselves).
 * **Code:** `js/voice.js` (the page's WebRTC: one sendonly connection for the microphone, one for
-  listening; pulls with immediate renegotiation), `server/voice.js` (Cloudflare calls, `voiceCan`,
+  listening; pulls with immediate renegotiation), `server/voice.js` (the relay's calls, `voiceCan`,
   tested in `tests/server.test.mjs`), `GameRoom.voice` in `server/worker.js` (`POST /api/games/<ID>/voice`
   with the device token: `ice`, `session`, `push`, `pull`, `renegotiate`; a device may use only the SFU
   sessions it made; the room lists open microphones as `{t:"voices"}`).
 * **Tested** with two browsers and a stand-in SFU (a browser page that answers the same API): sound
   arrives, the ring lights, mute and local mute work, and the admin's tick takes effect at once. Not
-  yet tried against the real Cloudflare service or from the countries above.
+  yet tried from the countries above.
 * **v3.0.1** (first real test, two Samsung phones with Chrome: one stopped hearing after ~10 s). A
   dropped WebSocket makes the server close that device's microphone; the page now opens it again
   by itself after it reconnects (`Voice.reset` keeps `resume`). A paused voice is played again
@@ -831,15 +826,15 @@ server; the offline game is dropped. The plan (in phases) is in the project note
 * What must stay in the page: drawing and effects (`render3d.js`, `rolldie.js`), sounds, voice chat
   (`js/voice.js`; its keys stay on the server).
 
-### 12.4 Two servers: Cloudflare and the owner's Linux server (v3.2.35; owner, 2026-11-10)
-The owner wants the game on Cloudflare **and** on a Linux server of their own (VPS: 2 CPUs, 2 GB, Ubuntu),
-from the same code. The last Cloudflare-only version is tag `v3.2.34`.
-* **Same code:** `server/worker.js`, `server/core.js`, `server/admin.js` run unchanged on both.
-  `server/node/` gives Node what Cloudflare gives a Worker: `main.mjs` (HTTP server, the pages from
-  `server/public` as Cloudflare's assets, WebSockets with the `ws` package), `runtime.mjs` (Durable
-  Object bindings: one object per name, one SQLite file each with `node:sqlite`; `ctx.storage.sql`,
-  `acceptWebSocket`, `getWebSockets`, attachments; one WebSocket event at a time per object),
-  `hooks.mjs` and `cf-shim.mjs` (`cloudflare:workers`). `GameRoom.accept(ws)` is the one entry the
+### 12.4 The owner's Linux server (v3.2.35; owner, 2026-11-10; the only server since 2026-12-09)
+The game runs on a Linux server of the owner's own (VPS: 2 CPUs, 2 GB, Ubuntu). Until 2026-12-09 it
+also ran on Cloudflare from the same code; the owner left Cloudflare then, and every Cloudflare part
+(deploy workflow, `wrangler.toml`, the `cloudflare:workers` shim, Realtime voice) was removed (v3.4.1).
+* **Code:** `server/worker.js`, `server/core.js`, `server/admin.js` hold the server's logic.
+  `server/node/` runs it: `main.mjs` (HTTP server, the pages from `server/public` as `env.ASSETS`,
+  WebSockets with the `ws` package), `runtime.mjs` (the stored objects: one object per name, one
+  SQLite file each with `node:sqlite`; `ctx.storage.sql`, `acceptWebSocket`, `getWebSockets`,
+  attachments; one WebSocket event at a time per object). `GameRoom.accept(ws)` is the one entry the
   Linux server calls itself. Needs Node 22.13 or newer.
 * **The page** talks to the server that served it (`apiBase` in `js/main.js`: the built page has no
   import map); only the development page uses `Look.SERVER_URL`.
@@ -847,11 +842,10 @@ from the same code. The last Cloudflare-only version is tag `v3.2.34`.
   It installs Node, clones `main` to `/opt/supermensch/app`, builds, writes `/etc/supermensch.env`
   (PORT=80, DATA_DIR=/var/lib/supermensch, ADMIN_KEY, later the voice keys) and starts
   `supermensch.service`. **Updates:** `supermensch-update.timer` looks at `main` every minute; a new
-  commit is pulled, built and started. So a push to `main` updates both servers.
+  commit is pulled, built and started. So a push to `main` goes live within a minute.
 * **Copy of the games:** admin routes `export` (the lobby's tables and every room's `meta` and
-  `events`) and `import` (replaces the lobby, writes the rooms). On the Linux server `sudo supermensch-copy`
-  copies everything from Cloudflare (`tools/linux/copy-games.mjs`). After that the two servers keep
-  their own games.
+  `events`) and `import` (replaces the lobby, writes the rooms). On the Linux server `sudo supermensch-copy <address>`
+  copies everything from another SuperMensch server (`tools/linux/copy-games.mjs`).
 * **Domain and HTTPS (v3.2.36):** `sudo DOMAIN=wiengame.com bash install.sh` puts Caddy in front (HTTPS
   for the name and `www.`, certificate got and renewed by Caddy); the game then listens on
   `127.0.0.1:8080` (`HOST`, `PORT` in `/etc/supermensch.env`). Without DOMAIN: plain HTTP on port 80.
@@ -861,14 +855,12 @@ from the same code. The last Cloudflare-only version is tag `v3.2.34`.
   writes only `sites/supermensch.caddy` (and replaces an older SuperMensch-only Caddyfile). A bare
   domain also gets `www.`, a subdomain does not. Another app: its own `sites/<app>.caddy` and its own
   local port (the game has 8080).
-* **Voice chat on the Linux server needs nothing from Cloudflare (v3.3.0; owner, 2026-11-10: "forget
-  Cloudflare, the VPS must stand alone").** It needs HTTPS (browsers open the microphone only there).
+* **Voice chat on the Linux server stands alone (v3.3.0; owner, 2026-11-10).** It needs HTTPS (browsers open the microphone only there).
   The admin picks how the voices travel (Voice chat on the admin page; Lobby setting `voicemode`):
   * **Through the server** ("relay", the default): `server/node/sfu.mjs`, a small SFU inside the game
     server on werift (WebRTC in plain JavaScript). Every device sends its microphone once; the relay
-    forwards it to the listeners. It answers the same calls as Cloudflare Realtime SFU (session, push,
-    pull, renegotiate, close; `env.SFU` wins in `server/voice.js` `sfu()`), so the room and the page
-    are the same. UDP ports `VOICE_PORTS` (40000-40199), public address `VOICE_IP`.
+    forwards it to the listeners. The room calls it through `server/voice.js` `sfu()` (session, push,
+    pull, renegotiate, close; `env.SFU`). UDP ports `VOICE_PORTS` (40000-40199), public address `VOICE_IP`.
   * **Peer to peer** ("p2p"): no SFU. A listening device opens one receive-only connection to each open
     microphone; the offer and the answer (with all ICE candidates, no trickle) go over the game's
     WebSocket as `{ t: "rtc", from, to, desc }`, the room passes them on by session id. The server's
@@ -878,9 +870,8 @@ from the same code. The last Cloudflare-only version is tag `v3.2.34`.
     another app on the machine, Gap, runs its own coturn on 3478, and two on one port split the
     packets): port 3480 UDP/TCP (`TURN_PORT`; coturn also takes 3481), relay ports 49160-49359/udp, `use-auth-secret` with
     `TURN_SECRET`; the game hands out passwords valid 6 hours (`turnServers` in sfu.mjs). It never
-    relays into private networks. Old Cloudflare keys are removed from `/etc/supermensch.env`.
+    relays into private networks.
   * Checked with two Chromium pages playing a real game (fake microphones), in both modes, directly
-    and forced through coturn (relay only). On Cloudflare, "relay" is Realtime SFU as before and
-    "p2p" works too (STUN, or Cloudflare TURN when its key is set). There is no video chat.
+    and forced through coturn (relay only). There is no video chat.
 * Test: `tests/linux-server.test.mjs` starts the Linux server, makes a room, plays over a WebSocket,
   restarts it, and copies the game to a second one.

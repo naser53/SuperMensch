@@ -14,7 +14,7 @@ Languages: **English** (default), **فارسی** (right-to-left) and **Deutsch**
 * **One file:** download `supermensch.html` from the **Releases** page and open it in Chrome,
   Edge, Firefox or Safari. **v2.1.0** is the newest version (v1.0.4 was the first finished one); `latest` is the newest build
   of `main`. What each version holds: [`CHANGELOG.md`](CHANGELOG.md). Code and font are inside that one file.
-* **Online with family (v2):** https://supermensch-dev.ndaneshi.workers.dev: pick a user and
+* **Online with family (v2):** on the owner's own server (`tools/linux/install.sh`): pick a user and
   a room, the server throws the dice and everybody sees every throw live.
 
 Move by clicking: click a die and then a piece, or a piece first (its possible fields show
@@ -52,8 +52,8 @@ npm run build       # server/public/index.html, the game page of the online serv
 
 While working on the code, serve the folder (`npx serve .` or any static server) and open
 `index.html`; it loads the modules from `js/` directly. Every push runs the tests and builds the
-page; a push to `main` deploys the online server on Cloudflare and, within two minutes, on the
-owner's Linux server (`tools/linux/install.sh`; handoff 12.4). The game is online only (since v3.2.0).
+page; a push to `main` goes live on the owner's Linux server within a minute
+(`tools/linux/install.sh`; handoff 12.4). The game is online only (since v3.2.0).
 
 **Versions:** raise the version in `package.json` (and `package-lock.json`) and `js/version.js`,
 add a section to `CHANGELOG.md` and push to `main`. When CI sees a version with no release yet,
@@ -62,13 +62,10 @@ it tags that commit `v<version>` and publishes a release with the changelog sect
 After a deliberate rule change, record the fixed games again with
 `node tests/golden.mjs --record`.
 
-**Voice chat (online server, v3.0.0):** in the Cloudflare dashboard open *Realtime*, create an
-**SFU** application and a **TURN** key, and add their ids and tokens as repository secrets
-`REALTIME_APP_ID`, `REALTIME_APP_TOKEN`, `TURN_KEY_ID`, `TURN_KEY_TOKEN` (the TURN pair is optional
-but helps behind strict filters). The server deploy puts them on the Worker. Then tick **Voice** for
-the players who may talk on the admin page. On the Linux server voice needs none of this: it relays
-the voices itself and runs its own TURN (coturn); the admin page picks "through the server" or "peer to peer" (handoff 12.4). Cloudflare's free allowance is 1,000 GB a month for SFU
-and TURN together; a speaker uses about 15 MB an hour.
+**Voice chat (online server, v3.0.0):** the server relays the voices itself (`server/node/sfu.mjs`)
+and runs its own TURN (coturn, `sudo supermensch-voice`); the admin page picks "through the server"
+or "peer to peer" and ticks **Voice** for the players who may talk (handoff 12.4). A speaker uses
+about 15 MB an hour.
 
 | Path | Purpose |
 | --- | --- |
@@ -83,8 +80,8 @@ and TURN together; a speaker uses about 15 MB an hour.
 | `js/main.js` | Room list, ribbon, online game loop |
 | `js/debugcmd.js` | Debug console commands (for `tools/replay.mjs`) |
 | `js/table.js` | A game plus its event list, for replay and the online game |
-| `js/voice.js` | Voice chat in online games (WebRTC through Cloudflare Realtime) |
-| `server/` | The online server (Cloudflare Worker; `server/node/` runs the same code on Linux); `server/voice.js` carries the voices (Cloudflare Realtime, or on Linux the server's own relay `server/node/sfu.mjs`) |
+| `js/voice.js` | Voice chat in online games (WebRTC through the server's relay, or peer to peer) |
+| `server/` | The online server (`server/node/main.mjs` runs it on Linux); `server/voice.js` carries the voices through the server's own relay `server/node/sfu.mjs` |
 | `tools/linux/` | Install, update, copy-the-games and voice (coturn) scripts for the Linux server |
 | `js/version.js` | The game version |
 | `tests/` | Rule tests, fixed-game regression, simulations |

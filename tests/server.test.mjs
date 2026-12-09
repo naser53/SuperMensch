@@ -1,4 +1,4 @@
-// Server logic tests (server/core.js; no Cloudflare needed).   npm test
+// Server logic tests (server/core.js).   npm test
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Room, OPEN_DAYS, cleanOpenDays, checkSetup, claimSeats, cleanBoard, cleanColors, cleanRings, cleanName, cleanRules, colorsKeep, editSetup, isGameId, newGameId, nextName, parseDebug, pickColors, diceTurns, ruleDefaults, rulesFor, withEngine, newPasskey, cleanPasskey, PasskeyGate, PASSKEY_TRIES, PASSKEY_WAIT_MS } from "../server/core.js";
@@ -295,7 +295,7 @@ test("admin debug: rewind N and roll dice go back to a dice turn and throw it ag
 });
 
 // ---------------------------------------------------------------- voice chat (server/voice.js)
-import { cleanId, iceList, relayReady, sfu, voiceCan, voiceMode } from "../server/voice.js";
+import { cleanId, iceFor, relayReady, sfu, voiceCan, voiceMode } from "../server/voice.js";
 
 test("voice: only a ticked player may talk, and only while the server-wide switch is on", () => {
   const players = [{ isAi: true }, { user: 3 }, { user: 5 }];
@@ -305,47 +305,23 @@ test("voice: only a ticked player may talk, and only while the server-wide switc
   assert.equal(voiceCan(players, [1], [3], false), false);      // the switch is off
   assert.equal(voiceCan(players, [0], [3], true), false);       // a computer seat
   assert.equal(voiceCan(players, [], [3], true), false);
-  assert.equal(relayReady({ REALTIME_APP_ID: "a" }), false);
-  assert.equal(relayReady({ REALTIME_APP_ID: "a", REALTIME_APP_TOKEN: "t" }), true);
-  assert.equal(relayReady({ SFU: {} }), true);                   // the Linux server's own relay
+  assert.equal(relayReady({}), false);
+  assert.equal(relayReady({ SFU: {} }), true);                   // the server's own relay
   // the admin's mode; peer to peer when there is no relay
   assert.equal(voiceMode({ SFU: {} }, "relay"), "relay");
   assert.equal(voiceMode({ SFU: {} }, "p2p"), "p2p");
   assert.equal(voiceMode({}, "relay"), "p2p");
 });
 
-test("voice: ids from a page are short and plain; TURN answers become a list", () => {
+test("voice: ids from a page are short and plain; ICE servers come from the relay, else STUN", async () => {
   assert.equal(cleanId("abc-12_x"), "abc-12_x");
   assert.equal(cleanId("../x"), null);
   assert.equal(cleanId(5), null);
-  assert.deepEqual(iceList({ iceServers: { urls: ["turns:t:443"], username: "u", credential: "c" } }),
-    [{ urls: ["turns:t:443"], username: "u", credential: "c" }]);
-  assert.deepEqual(iceList({ iceServers: [{ urls: "stun:s" }] }), [{ urls: "stun:s" }]);
-  assert.equal(iceList(null)[0].urls, "stun:stun.cloudflare.com:3478");
-});
-
-test("voice: the SFU is asked with the server's token; its errors become errors", async () => {
-  const calls = [];
-  const fake = async (url, init) => {
-    calls.push({ url, init, body: init.body && JSON.parse(init.body) });
-    if (url.endsWith("/sessions/new")) return new Response(JSON.stringify({ sessionId: "S1" }));
-    if (url.includes("/turn/")) return new Response(JSON.stringify({ iceServers: [{ urls: "turns:x:443" }] }));
-    if (url.endsWith("/renegotiate")) return new Response(JSON.stringify({ errorCode: "bad", errorDescription: "no" }));
-    return new Response(JSON.stringify({ sessionDescription: { type: "answer", sdp: "v=0" }, tracks: [] }));
-  };
-  const env = { REALTIME_APP_ID: "APP", REALTIME_APP_TOKEN: "TOK" };
-  const api = sfu(env, fake);
-  assert.equal(await api.session(), "S1");
-  assert.equal(calls[0].url, "https://rtc.live.cloudflare.com/v1/apps/APP/sessions/new");
-  assert.equal(calls[0].init.headers.authorization, "Bearer TOK");
-  await api.push("S1", "v=0 offer", [{ mid: 0, trackName: "mic-a" }]);
-  assert.deepEqual(calls[1].body, { sessionDescription: { type: "offer", sdp: "v=0 offer" }, tracks: [{ location: "local", mid: "0", trackName: "mic-a" }] });
-  await api.pull("S2", [{ sessionId: "S1", trackName: "mic-a" }]);
-  assert.deepEqual(calls[2].body.tracks, [{ location: "remote", sessionId: "S1", trackName: "mic-a" }]);
-  await assert.rejects(api.renegotiate("S2", "v=0 answer"), /voice: no/);
-  assert.equal(calls[3].init.method, "PUT");
-  assert.equal((await api.ice())[0].urls, "stun:stun.cloudflare.com:3478");              // no TURN key: STUN only
-  assert.equal((await sfu({ ...env, TURN_KEY_ID: "K", TURN_KEY_TOKEN: "T" }, fake).ice())[0].urls, "turns:x:443");
+  assert.equal((await iceFor({}))[0].urls, "stun:stun.l.google.com:19302");
+  const relay = { ice: async () => [{ urls: "turn:t:3480" }] };
+  assert.deepEqual(await iceFor({ SFU: relay }), [{ urls: "turn:t:3480" }]);
+  assert.equal(sfu({ SFU: relay }), relay);
+  assert.throws(() => sfu({}), /no relay/);
 });
 
 test("a page without rules follows the game from the server's frames (server/frames.js, js/view.js)", async () => {
