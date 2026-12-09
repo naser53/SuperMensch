@@ -622,8 +622,7 @@ npm run build       # server/public/index.html (صفحه‌ی بازی سرور)
 * کد: `server/worker.js` (مسیرها، هر دو Durable Object، قرارداد WebSocket در توضیح‌هایش)،
   `server/admin.js` (مسیرهای `/api/admin/*`؛ worker پس از بررسی کلید ادمین آن را صدا می‌زند)،
   `server/core.js` (بدون وابستگی به Cloudflare، با آزمون `tests/server.test.mjs`)،
-  `server/public/` (صفحه‌ها؛ صفحه‌ی ادمین `admin.html` است؛ اسکریپتش `js/admin-page.js` با `npm run build` در `server/public/admin-page.js` ساخته می‌شود و در Git نیست)، `wrangler.toml`، `.github/workflows/server.yml` (استقرار از
-  `v2`؛ secretها: `CLOUDFLARE_API_TOKEN`، `CLOUDFLARE_ACCOUNT_ID`، `ADMIN_KEY`).
+  `server/public/` (صفحه‌ها؛ صفحه‌ی ادمین `admin.html` است؛ اسکریپتش `js/admin-page.js` با `npm run build` در `server/public/admin-page.js` ساخته می‌شود و در Git نیست)، `wrangler.toml` (تنظیمات Cloudflare؛ گردش‌کار استقرارش `server.yml` در ۲۰۲۶-۱۲-۰۹ حذف شد).
 * اجرای محلی: `ADMIN_KEY=...` را در `.dev.vars` بگذارید، `npx wrangler dev` و بعد
   http://localhost:8787.
 * **انتخاب رنگ در صفحه‌ی اول** (صاحب پروژه، ۲۰۲۶-۱۱-۰۱): بچه بعد از زدن اسمش، رنگ‌های صندلی‌اش را
@@ -663,7 +662,7 @@ npm run build       # server/public/index.html (صفحه‌ی بازی سرور)
   می‌کند). با کلید **Realtime TURN** صفحه سرورهای TURN هم می‌گیرد (UDP، TCP و TLS روی ۴۴۳ که مثل HTTPS
   معمولی است)؛ برای ایران و چین تضمینی نیست. سهم رایگان: ماهی ۱۰۰۰ گیگ برای SFU و TURN با هم؛ Opus با
   حدود ۳۲ کیلوبیت در ثانیه، برای هر گوینده حدود ۱۵ مگابایت در ساعت است.
-* **رازها** (secretهای مخزن که `server.yml` روی Worker می‌گذارد): `REALTIME_APP_ID` و
+* **رازها** (که `server.yml` روی Worker می‌گذاشت، حذف‌شده در ۲۰۲۶-۱۲-۰۹؛ سرور لینوکس تنظیم خودش را دارد): `REALTIME_APP_ID` و
   `REALTIME_APP_TOKEN` (لازم)، `TURN_KEY_ID` و `TURN_KEY_TOKEN` (اختیاری). `REALTIME_API` فقط برای تست است.
 * **ادمین:** یک تیک **Voice** برای هر بازیکن (`users.voice`، `POST /api/admin/uservoice {id, on}`) و یک کلید
   برای کل سرور که پیش‌فرض روشن است (کلید `voice` در `settings`، `POST /api/admin/voice {on}`؛ `/api/settings`
@@ -712,7 +711,7 @@ npm run build       # server/public/index.html (صفحه‌ی بازی سرور)
 * باید در صفحه بماند: کشیدن صفحه و افکت‌ها (`render3d.js`، `rolldie.js`)، صداها، چت صوتی (`js/voice.js`؛ کلیدهایش روی سرور است).
 
 ### ۱۲.۴ دو سرور: Cloudflare و سرور لینوکس صاحب پروژه (v3.2.35؛ صاحب پروژه، ۲۰۲۶-۱۱-۱۰)
-صاحب پروژه بازی را هم روی Cloudflare و هم روی سرور لینوکس خودش (VPS: دو پردازنده، ۲ گیگ، اوبونتو) می‌خواهد، از یک کد. آخرین نسخه فقط-Cloudflare تگ `v3.2.34` است.
+صاحب پروژه بازی را هم روی Cloudflare و هم روی سرور لینوکس خودش (VPS: دو پردازنده، ۲ گیگ، اوبونتو) می‌خواهد، از یک کد. آخرین نسخه فقط-Cloudflare تگ `v3.2.34` است. **به‌روزرسانی (صاحب پروژه، ۲۰۲۶-۱۲-۰۹):** بازی از Cloudflare بیرون آمد و فقط روی سرور لینوکس اجرا می‌شود؛ گردش‌کار استقرار Cloudflare (`server.yml`) حذف شد (توکنش دیگر کار نمی‌کرد). کد worker و `wrangler.toml` می‌مانند، چون سرور لینوکس همان کد را اجرا می‌کند.
 * **یک کد:** `server/worker.js`، `server/core.js` و `server/admin.js` بدون تغییر روی هر دو اجرا می‌شوند. `server/node/` همان چیزهایی را که Cloudflare به Worker می‌دهد برای Node فراهم می‌کند: `main.mjs` (سرور HTTP، صفحه‌ها از `server/public`، WebSocket با بسته `ws`)، `runtime.mjs` (اشیای Durable Object: برای هر نام یک شیء و یک فایل SQLite با `node:sqlite`؛ در هر شیء رویدادهای WebSocket یکی‌یکی)، `hooks.mjs` و `cf-shim.mjs`. سرور لینوکس فقط `GameRoom.accept(ws)` را خودش صدا می‌زند. Node نسخه 22.13 یا بالاتر لازم است.
 * **صفحه** با همان سروری حرف می‌زند که آن را فرستاده (`apiBase` در `js/main.js`)؛ فقط صفحه توسعه از `Look.SERVER_URL` استفاده می‌کند.
 * **نصب** (اوبونتو، با root): `curl -fsSL https://raw.githubusercontent.com/naser53/SuperMensch/main/tools/linux/install.sh | sudo bash`. Node را نصب می‌کند، `main` را در `/opt/supermensch/app` می‌گذارد و می‌سازد، `/etc/supermensch.env` را می‌نویسد (PORT=80، DATA_DIR=/var/lib/supermensch، ADMIN_KEY) و `supermensch.service` را راه می‌اندازد. **به‌روزرسانی:** `supermensch-update.timer` هر یک دقیقه `main` را نگاه می‌کند و نسخه جدید را می‌گیرد، می‌سازد و راه می‌اندازد. پس push به `main` هر دو سرور را به‌روز می‌کند.

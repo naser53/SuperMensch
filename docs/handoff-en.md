@@ -527,7 +527,8 @@ npm run build       # server/public/index.html (the game page of the server)
 ```
 * During development serve the folder (`npx serve .`) and open `index.html`.
 * Every push to `main` runs CI: tests, 3 simulated games, build; a new version gets a release with its
-  notes only (no game file, no `latest` release since v3.2.0). `server.yml` deploys the server.
+  notes only (no game file, no `latest` release since v3.2.0). The Linux server pulls `main` (12.4); the
+  Cloudflare deploy (`server.yml`) was removed on 2026-12-09 (owner: the game left Cloudflare).
 * No GitHub Pages: its workflow was removed (owner, 2026-11-05); the game is the release file and the online server.
 * Browser checks were done with Playwright + Chromium (swiftshader WebGL); keep screenshots out
   of the repo (`*.png` is in `.gitignore`).
@@ -721,8 +722,7 @@ earlier sketch (browser dice, PINs).
 * Code: `server/worker.js` (routes, both Durable Objects, WebSocket protocol in its comments),
   `server/admin.js` (the `/api/admin/*` routes, called by the worker after the admin key check),
   `server/core.js` (no Cloudflare parts, tested in `tests/server.test.mjs`), `server/public/`
-  (pages; the admin page is `admin.html`; its script `js/admin-page.js` is bundled by `npm run build` into `server/public/admin-page.js`, not in Git), `wrangler.toml`, `.github/workflows/server.yml` (deploys from `v2`; secrets
-  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ADMIN_KEY`).
+  (pages; the admin page is `admin.html`; its script `js/admin-page.js` is bundled by `npm run build` into `server/public/admin-page.js`, not in Git), `wrangler.toml` (the Cloudflare setup; its deploy workflow `server.yml` was removed on 2026-12-09).
 * Local: put `ADMIN_KEY=...` in `.dev.vars`, run `npx wrangler dev`, open http://localhost:8787.
 * **Colors on the first page** (owner, 2026-11-01): after tapping a name, a child picks the
   seat's colors on a small picture of the board (`roomColorsHtml`: each yard is a button, as the
@@ -734,7 +734,7 @@ earlier sketch (browser dice, PINs).
   `{t:"recolor"}` and load the new state. The admin page has no per-room color choice (only the server-wide piece colors).
 * Git (owner, 2026-11-01, from v2.1.0): one long-lived branch, `main`. Each piece of work is a
   short branch with a PR into `main`; the branch is deleted after the merge. A push to `main`
-  publishes `latest`, makes a release when the version is new, and deploys the server. The old
+  makes a release when the version is new; the Linux server pulls it within a minute. The old
   `v2` branch is no longer used.
 
 ### 12.1 Reading a live game from a Claude thread (owner, 2026-11-01)
@@ -763,7 +763,7 @@ The owner wanted group voice like WhatsApp, also from countries that block direc
   calls are blocked). With a **Realtime TURN** key the page also gets TURN servers (UDP, TCP and TLS on
   443, which looks like ordinary HTTPS); no promise for Iran or China. Free allowance: 1,000 GB a month
   for SFU and TURN together; Opus at about 32 kbit/s is about 15 MB an hour per speaker.
-* **Secrets** (repository secrets, put on the Worker by `server.yml`): `REALTIME_APP_ID`,
+* **Secrets** (were put on the Worker by `server.yml`, removed 2026-12-09; the Linux server has its own setup): `REALTIME_APP_ID`,
   `REALTIME_APP_TOKEN` (needed), `TURN_KEY_ID`, `TURN_KEY_TOKEN` (optional). `REALTIME_API` is for
   tests only (another SFU address).
 * **Admin:** a **Voice** tick per player (Lobby `users.voice`, `POST /api/admin/uservoice {id, on}`)
@@ -833,7 +833,9 @@ server; the offline game is dropped. The plan (in phases) is in the project note
 
 ### 12.4 Two servers: Cloudflare and the owner's Linux server (v3.2.35; owner, 2026-11-10)
 The owner wants the game on Cloudflare **and** on a Linux server of their own (VPS: 2 CPUs, 2 GB, Ubuntu),
-from the same code. The last Cloudflare-only version is tag `v3.2.34`.
+from the same code. The last Cloudflare-only version is tag `v3.2.34`. **Update (owner, 2026-12-09):** the
+game left Cloudflare and runs only on the Linux server; the Cloudflare deploy workflow `server.yml` is gone
+(its token had stopped working). The worker code and `wrangler.toml` stay, as the Linux server runs the same code.
 * **Same code:** `server/worker.js`, `server/core.js`, `server/admin.js` run unchanged on both.
   `server/node/` gives Node what Cloudflare gives a Worker: `main.mjs` (HTTP server, the pages from
   `server/public` as Cloudflare's assets, WebSockets with the `ws` package), `runtime.mjs` (Durable

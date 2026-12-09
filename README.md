@@ -52,8 +52,8 @@ npm run build       # server/public/index.html, the game page of the online serv
 
 While working on the code, serve the folder (`npx serve .` or any static server) and open
 `index.html`; it loads the modules from `js/` directly. Every push runs the tests and builds the
-page; a push to `main` deploys the online server on Cloudflare and, within two minutes, on the
-owner's Linux server (`tools/linux/install.sh`; handoff 12.4). The game is online only (since v3.2.0).
+page; a push to `main` goes live on the owner's Linux server within a minute
+(`tools/linux/install.sh`; handoff 12.4). The game no longer runs on Cloudflare (2026-12-09). The game is online only (since v3.2.0).
 
 **Versions:** raise the version in `package.json` (and `package-lock.json`) and `js/version.js`,
 add a section to `CHANGELOG.md` and push to `main`. When CI sees a version with no release yet,
