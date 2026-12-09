@@ -137,7 +137,7 @@ export const ADMIN_STR = {
   R1 y           red 1 in the yard
   R2 p85         red 2 gets 85 rank points (general, marshal), stays where it is
   R: 5 z1 y y    all the pieces of a color
-  colors R B G Y P T N K · fields 1..L as on the board · z1 just inside the nest, z4 at the back
+  colors R B G Y N K P T · fields 1..L as on the board · z1 just inside the nest, z4 at the back
 <b>Dice turns</b>
   rewind N       back to dice turn N (0 = the first, -1 = one before the last), same dice
   roll dice 3,6  the last dice turn again with these dice (as many as it had)
@@ -287,7 +287,7 @@ export const ADMIN_STR = {
   R1 y           مهره‌ی ۱ قرمز در حیاط
   R2 p85         مهره‌ی ۲ قرمز ۸۵ امتیاز رتبه می‌گیرد (ژنرال، مارشال) و سر جایش می‌ماند
   R: 5 z1 y y    همه‌ی مهره‌های یک رنگ
-  رنگ‌ها R B G Y P T N K · خانه‌ها ۱ تا L مثل روی صفحه · z1 درست داخل آشیانه، z4 ته آن
+  رنگ‌ها R B G Y N K P T · خانه‌ها ۱ تا L مثل روی صفحه · z1 درست داخل آشیانه، z4 ته آن
 <b>نوبت‌های تاس</b>
   rewind N       برگشت به نوبت تاس N (۰ = اولی، ۱- = یکی قبل از آخری)، با همان تاس‌ها
   roll dice 3,6  آخرین نوبت تاس دوباره با این تاس‌ها (به همان تعداد)
@@ -324,6 +324,8 @@ export const ADMIN_STR = {
     rule_ranks: "ژنرال‌ها و مارشال‌ها",
     rule_general_points: "امتیاز خود مهره برای ژنرال شدن",
     rule_marshal_points: "امتیاز خود مهره برای مارشال شدن",
+    rule_diamond_points: "امتیاز خود مهره برای الماسِ مارشال (فقط ظاهر)",
+    rule_crown_points: "امتیاز خود مهره برای تاجِ مارشال (فقط ظاهر)",
     rule_general_mult: "ضریب ژنرال",
     rule_marshal_mult: "ضریب مارشال",
     rule_general_bounty: "جایزه‌ی سر ژنرال",
@@ -478,7 +480,7 @@ export const ADMIN_STR = {
   R1 y           Rot 1 im Hof
   R2 p85         Rot 2 bekommt 85 Rangpunkte (General, Marschall), bleibt stehen
   R: 5 z1 y y    alle Figuren einer Farbe
-  Farben R B G Y P T N K · Felder 1..L wie auf dem Brett · z1 gleich im Ziel, z4 ganz hinten
+  Farben R B G Y N K P T · Felder 1..L wie auf dem Brett · z1 gleich im Ziel, z4 ganz hinten
 <b>Würfelzüge</b>
   rewind N       zurück zu Würfelzug N (0 = der erste, -1 = einer vor dem letzten), gleiche Würfel
   roll dice 3,6  der letzte Würfelzug noch einmal mit diesen Würfeln (so viele wie er hatte)
@@ -515,6 +517,8 @@ export const ADMIN_STR = {
     rule_ranks: "Generäle und Marschälle",
     rule_general_points: "Eigene Punkte, um General zu werden",
     rule_marshal_points: "Eigene Punkte, um Marschall zu werden",
+    rule_diamond_points: "Eigene Punkte für den Diamanten des Marschalls (nur Aussehen)",
+    rule_crown_points: "Eigene Punkte für die Krone des Marschalls (nur Aussehen)",
     rule_general_mult: "Faktor des Generals",
     rule_marshal_mult: "Faktor des Marschalls",
     rule_general_bounty: "Kopfgeld eines Generals",

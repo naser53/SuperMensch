@@ -4,6 +4,16 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.4.0 (2026-12-09)
+
+* New piece colors, as players found green and teal, and blue and purple, too alike: the 6-color
+  board has red, blue, green, yellow, light pink and black; the 8-color board adds purple and light
+  turquoise (each pair at least 26 apart in CIEDE2000, was 17.7). The 4-color board is unchanged.
+  Color letters: R B G Y N K P T. New points-ring colors for the new pawns.
+* A marshal's body no longer glows (it turned a black marshal olive and a red one orange); only its
+  sign has a soft glow. The sign grows with the marshal's own points: a gold star, a diamond from
+  130 and a crown from 160 (`diamond_points`, `crown_points`; look only, admin-settable).
+
 ## v3.3.3 (2026-12-07)
 
 * Three dice: a click on a piece before two of the three dice are kept is not played; the dice

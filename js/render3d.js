@@ -7,9 +7,9 @@ import { TUN, YARD } from "./view.js";
 import { sound, rollLead } from "./sound.js";
 import { Look } from "./look.js";
 
-// the 8-color board adds pink and black (owner, 2026-11-02); the other boards use the first 6 or 4
+// the 6-color board uses the first 6, the 4-color board the first 4, the 8-color board all (owner, 2026-12-09)
 export const COLORS = Look.PIECE_COLORS.slice();
-const LIGHT_DEFAULT = ["#fbe3e2", "#dceafb", "#e3f1d8", "#fdf5cf", "#e9e6fb", "#d8f2ea", "#fce2f0", "#dcdcde"];
+const LIGHT_DEFAULT = ["#fbe3e2", "#dceafb", "#e3f1d8", "#fdf5cf", "#ffeef7", "#dcdcde", "#eee2f5", "#e2f9f7"];
 export const LIGHT = LIGHT_DEFAULT.slice();
 
 // the wall sign (bricks, in a 46×46 box): the "not allowed" sign over a wall and the wall-built effect
@@ -69,6 +69,47 @@ const FIELD_R = 0.43;
 const GATE_SCALE = 1.12;
 // rank colors
 const SILVER = "#c3c9d1", GOLD = "#e0a810", GOLD_BRIGHT = "#ffd21a";
+// a marshal's sign: its size [general, marshal] and its glow [size, opacity] (owner, 2026-12-09)
+const SIGN = { star: [0.42, 0.36], diamond: [0.48, 0.48], crown: [0.5, 0.5] };
+const HALO = { star: [0.62, 0.55], diamond: [0.7, 0.8], crown: [0.8, 0.85] };
+// the diamond, the crown and the diamond's bluish glow, drawn once and shared by every pawn
+const SIGN_TEX = {};
+function signTex(kind) {
+  if (SIGN_TEX[kind]) return SIGN_TEX[kind];
+  const facet = (g, pts, col) => { g.beginPath(); pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = col; g.fill(); };
+  const draw = {
+    // a cut gem seen from the side: table, crown facets, pavilion down to a point, a sparkle
+    diamond: g => {
+      const top = 30, mid = 54, bot = 112, L = 14, R = 114, tl = 40, tr = 88;
+      facet(g, [[tl, top], [tr, top], [104, mid], [24, mid]], "#d9f6ff");
+      facet(g, [[L, mid], [tl, top], [24, mid]], "#9fdcf5"); facet(g, [[R, mid], [tr, top], [104, mid]], "#7cc7ea");
+      facet(g, [[L, mid], [64, bot], [40, mid]], "#5fb6e4"); facet(g, [[40, mid], [64, bot], [64, mid]], "#a9e4fa");
+      facet(g, [[64, mid], [64, bot], [88, mid]], "#7fcdf0"); facet(g, [[88, mid], [64, bot], [R, mid]], "#3f97d0");
+      g.beginPath(); g.moveTo(L, mid); g.lineTo(tl, top); g.lineTo(tr, top); g.lineTo(R, mid); g.lineTo(64, bot); g.closePath();
+      g.lineWidth = 4; g.strokeStyle = "#2c5f86"; g.lineJoin = "round"; g.stroke();
+      g.lineWidth = 1.6; g.strokeStyle = "rgba(255,255,255,0.67)"; g.beginPath();
+      g.moveTo(L, mid); g.lineTo(R, mid); g.moveTo(40, mid); g.lineTo(64, bot); g.lineTo(88, mid); g.moveTo(64, mid); g.lineTo(64, bot); g.stroke();
+      facet(g, [[52, 36], [56, 44], [64, 47], [56, 50], [52, 58], [48, 50], [40, 47], [48, 44]], "#ffffff");
+    },
+    // a gold crown with five points, balls on three of them and jewels on the band
+    crown: g => {
+      const gr = g.createLinearGradient(0, 30, 0, 110);
+      gr.addColorStop(0, "#ffe680"); gr.addColorStop(0.5, "#f1b81c"); gr.addColorStop(1, "#b07a08");
+      g.beginPath(); g.moveTo(14, 96); g.lineTo(10, 40); g.lineTo(38, 66); g.lineTo(64, 26); g.lineTo(90, 66); g.lineTo(118, 40); g.lineTo(114, 96); g.closePath();
+      g.fillStyle = gr; g.fill(); g.lineWidth = 4; g.lineJoin = "round"; g.strokeStyle = "#6e4a05"; g.stroke();
+      g.fillRect(14, 94, 100, 16); g.strokeRect(14, 94, 100, 16);
+      for (const [x, y] of [[10, 38], [64, 22], [118, 38]]) { g.beginPath(); g.arc(x, y, 7, 0, 7); g.fillStyle = "#ffe680"; g.fill(); g.lineWidth = 3; g.stroke(); }
+      for (const [x, col] of [[36, "#d62839"], [64, "#2f7fd0"], [92, "#d62839"]]) { g.beginPath(); g.arc(x, 102, 5.5, 0, 7); g.fillStyle = col; g.fill(); g.lineWidth = 2; g.stroke(); }
+      g.beginPath(); g.ellipse(64, 74, 9, 12, 0, 0, 7); g.fillStyle = "#4fc3f7"; g.fill(); g.lineWidth = 2.5; g.stroke();
+    },
+    haloBlue: (g, w, h) => {
+      const grd = g.createRadialGradient(64, 64, 6, 64, 64, 64);
+      grd.addColorStop(0, "rgba(200,235,255,0.7)"); grd.addColorStop(1, "rgba(200,235,255,0)");
+      g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    },
+  };
+  return (SIGN_TEX[kind] = canvasTex(128, 128, draw[kind]));
+}
 // the points rings per pawn color (Look.RING_COLORS, or the admin's; setColors)
 const BAR_COLORS = Look.RING_COLORS.slice();
 // one material per pawn color for its points rings (body and head), shared by all its pawns and
@@ -630,7 +671,8 @@ export class Board3D {
         const hrings = new THREE.Group();
         grp.children[1].add(hrings);
         grp.add(r1, r2, star, halo, pring);
-        grp.userData = { piece: ["p", col, i], r1, r2, r1m: ring1, r2m: gold, star, halo, pring, hrings, mat, hop: 0 };
+        grp.userData = { piece: ["p", col, i], r1, r2, r1m: ring1, r2m: gold, star, halo, pring, hrings, mat, hop: 0,
+          starTex: star.material.map, haloTex: halo.material.map, sign: "star" };
         const p = this.piecePos(g.state, col, i);
         grp.position.copy(p);
         this.pieceGroup.add(grp);
@@ -836,8 +878,21 @@ export class Board3D {
     u.r2.material = rm || u.r2m;
     u.r2.visible = marshal;
     u.star.visible = general;
-    u.star.material.color.copy(new THREE.Color(SILVER).lerp(new THREE.Color(marshal ? GOLD_BRIGHT : GOLD), t));
-    u.star.scale.setScalar(marshal ? 0.36 : 0.42);
+    // the sign over a marshal: a gold star, then a diamond (DIAMOND_POINTS), then a crown
+    // (CROWN_POINTS); each with a soft glow round the sign only (owner, 2026-12-09)
+    const c = g.cfg, sign = !marshal ? "star" : kills >= (c.crown_points ?? Infinity) ? "crown"
+      : kills >= (c.diamond_points ?? Infinity) ? "diamond" : "star";
+    if (u.sign !== sign) {
+      u.star.material.map = sign === "star" ? u.starTex : signTex(sign);
+      u.halo.material.map = sign === "diamond" ? signTex("haloBlue") : u.haloTex;
+      u.star.material.needsUpdate = u.halo.material.needsUpdate = true;
+      u.sign = sign;
+    }
+    if (sign === "star") u.star.material.color.copy(new THREE.Color(SILVER).lerp(new THREE.Color(marshal ? GOLD_BRIGHT : GOLD), t));
+    else u.star.material.color.set("#ffffff");
+    u.star.scale.setScalar(SIGN[sign][marshal ? 1 : 0]);
+    u.star.position.y = sign === "crown" ? 1.56 : 1.52;
+    u.halo.position.y = u.star.position.y;
     u.halo.visible = marshal;
     // the points ring: up the body to general, then from the foot again to marshal
     const f = marshal ? 0 : general ? (kills - gp) / (mp - gp) : kills / gp;
@@ -872,20 +927,12 @@ export class Board3D {
       m.position.y = HEAD_Y + y;
       if (m.userData.r !== rr) { m.geometry.dispose(); m.geometry = new THREE.TorusGeometry(rr, HEAD_TUBE, 10, 40); m.userData.r = rr; }
     });
-    // a marshal glows more; with "headring" its orb grows brighter and bigger with every point past
-    // marshal (Look.HEAD_GLOW)
-    let haloScale = marshal ? 1.0 : 0.6, haloOpacity = 1;
-    if (POINTS_LOOK === "headring" && marshal) {
-      const G = Look.HEAD_GLOW, s = Math.max(0, Math.min(1, (kills - mp) / (G.SPAN * (mp - gp))));
-      haloScale = G.SCALE0 + (G.SCALE1 - G.SCALE0) * s;
-      haloOpacity = G.OPACITY0 + (G.OPACITY1 - G.OPACITY0) * s;
-    }
+    // the glow round a marshal's sign: soft for the star, a little more for the diamond and the
+    // crown; the pawn's body never glows, so its color stays (owner, 2026-12-09)
+    const [haloScale, haloOpacity] = HALO[sign];
     u.halo.scale.setScalar(haloScale);
     u.halo.material.opacity = haloOpacity;
-    if (u.mat) {
-      u.mat.emissive.set(marshal ? GOLD_BRIGHT : "#000000");
-      u.mat.emissiveIntensity = marshal ? 0.28 : 1;
-    }
+    if (u.mat) { u.mat.emissive.set("#000000"); u.mat.emissiveIntensity = 1; }
   }
 
   // a pawn shows the rank look of state "before" now and the one of "after" at time t

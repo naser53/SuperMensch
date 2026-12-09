@@ -2,9 +2,9 @@
 // Placeholders in {braces} are filled in by tr() in i18n.js.
 
 export const COLOR_NAMES = {
-  en: ["Red","Blue","Green","Yellow","Purple","Teal","Pink","Black"],
-  fa: ["قرمز","آبی","سبز","زرد","بنفش","فیروزه‌ای","صورتی","مشکی"],
-  de: ["Rot","Blau","Grün","Gelb","Lila","Türkis","Rosa","Schwarz"],
+  en: ["Red","Blue","Green","Yellow","Pink","Black","Purple","Turquoise"],
+  fa: ["قرمز","آبی","سبز","زرد","صورتی","مشکی","بنفش","فیروزه‌ای"],
+  de: ["Rot","Blau","Grün","Gelb","Rosa","Schwarz","Lila","Türkis"],
 };
 
 export const STR = {
@@ -144,7 +144,7 @@ export const STR = {
     cmd_usage: "Commands: score 1 50 · move 1 s2R 33 · dice 6 3 4",
     cmd_score: "Player {p} now has {n} points",
     cmd_moved: "{piece} is now on {f}",
-    cmd_not_yours: "That color does not belong to this player (R B G Y P T)",
+    cmd_not_yours: "That color does not belong to this player (R B G Y N K P T)",
     cmd_no_pawn: "No pawn with that number",
     cmd_bad_field: "No such field",
     cmd_taken: "That field is taken",
@@ -401,7 +401,7 @@ export const STR = {
     cmd_usage: "دستورها: score 1 50 · move 1 s2R 33 · dice 6 3 4",
     cmd_score: "بازیکن {p} حالا {n} امتیاز دارد",
     cmd_moved: "{piece} حالا روی {f} است",
-    cmd_not_yours: "این رنگ مال این بازیکن نیست (R B G Y P T)",
+    cmd_not_yours: "این رنگ مال این بازیکن نیست (R B G Y N K P T)",
     cmd_no_pawn: "مهره‌ای با این شماره نیست",
     cmd_bad_field: "چنین خانه‌ای نیست",
     cmd_taken: "این خانه پر است",
@@ -658,7 +658,7 @@ export const STR = {
     cmd_usage: "Befehle: score 1 50 · move 1 s2R 33 · dice 6 3 4",
     cmd_score: "Spieler {p} hat jetzt {n} Punkte",
     cmd_moved: "{piece} steht jetzt auf {f}",
-    cmd_not_yours: "Diese Farbe gehört nicht diesem Spieler (R B G Y P T)",
+    cmd_not_yours: "Diese Farbe gehört nicht diesem Spieler (R B G Y N K P T)",
     cmd_no_pawn: "Keine Figur mit dieser Nummer",
     cmd_bad_field: "Dieses Feld gibt es nicht",
     cmd_taken: "Das Feld ist besetzt",

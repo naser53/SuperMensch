@@ -363,7 +363,7 @@ Two orders work, and you can switch at any time:
   or *Random*), then *Continue*; the dice are then thrown with those numbers. Computer moves are shown first and wait for *Continue*.
 * (Offline only, removed in v3.2.0; `js/debugcmd.js` stays for `tools/replay.mjs`.) **Debug console** (a text box at the bottom left in debug mode, `js/debugcmd.js`; commands defined by
   the owner): `score 1 50` / `score 1 -50` adds or takes points from player 1; `move 1 s2R 33` puts
-  player 1's Red pawn 2 on field 33 (color letters R B G Y P T, and N K for pink and black on the 8-color board; fields 1..L on the track, L+1..L+4
+  player 1's Red pawn 2 on field 33 (color letters R B G Y N K, and P T for purple and turquoise on the 8-color board; fields 1..L on the track, L+1..L+4
   in the nest, `y` = yard; a taken field is refused; the current decision is offered again);
   `dice 6 3 4` sets the dice: thrown at once before the roll (three dice use a card), set at once
   while the dice are being set, otherwise kept for the next throw with that many dice (`Game.queuedDice`).
@@ -397,11 +397,17 @@ the fingerprint.
 * Pawns in color with a number. A **progress line** up the front of the pawn (it turns with the
   camera) gets longer with every point the pawn has won itself, from its foot to its head at
   marshal (25); no empty track. Its color stands out on that pawn (light turquoise on red, yellow
-  on blue, light pink on green, navy on yellow, yellow on purple, coral on teal, light green on pink, light
-  sky blue on black), with a thin dark edge. The 8-color board adds **pink** and **black** (owner's
-  pick, 2026-11-02: both stand apart from the six colors; orange was left out, it read as brown). Rank star
-  over the pawn: a general's is silver and turns gold as it nears marshal; a marshal's is bright
-  gold with a small, soft glow (made smaller at the owner's request). The base ring is silver for a general, gold (with a second ring) for a marshal.
+  on blue, light pink on green, navy on yellow, dark purple on pink, light green on black, yellow on
+  purple, dark red on turquoise), with a thin dark edge. Colors (owner, 2026-12-09, as players found
+  green/teal and blue/purple too alike): the 6-color board has red, blue, green, yellow, light pink
+  `#ff8fc8` and black; the 8-color board adds purple `#8e3fbf` and light turquoise `#3fd8c8`; every
+  pair is at least 26 apart in CIEDE2000 (it was 17.7). A color the admin saved still overrides its
+  default by index (indices 4 to 7 changed meaning). Rank sign over the pawn: a general's star is
+  silver and turns gold as it nears marshal; a marshal's is a gold star with a soft glow round the
+  sign only, a diamond from `diamond_points` (130) and a crown from `crown_points` (160) own points
+  (look only, admin-settable in Game rules, Ranks; `signTex`, `SIGN`, `HALO` in `js/render3d.js`).
+  The pawn's body never glows, so its color stays (owner, 2026-12-09: the old gold glow turned a
+  black marshal olive and a red one orange). The base ring is silver for a general, gold (with a second ring) for a marshal.
 * The **hunter** is a pawn carrying an arrow at its side (no bow, owner 2026-11-02; short and thick, at head height, through the
   middle of the pawn, moved 5% of its length towards the tip, 2026-11-03); the arrow points in
   its running direction (forward or backward).
@@ -625,7 +631,7 @@ earlier sketch (browser dice, PINs).
   whole server: Ring (the default since 2026-11-04, owner; a thin ring that touches the body all round, the
   owner wants no band; it climbs from the foot to two thirds of the pawn's height up to general,
   then from the foot again up to marshal; a marshal has no ring but a bigger halo and a golden
-  glow) or Head ring (`headring`, owner, 2026-11-09: the head keeps its size; rings in the pawn's points ring color (`BAR_COLORS`, in the group `hrings`, a child of the head mesh) sit on the head ball between `HEAD_RING.FROM` = 20% and `TO` = 75% of its height from its foot, on the way to general, then again to marshal; mode `move`: one ring climbs from FROM to TO; mode `stack`: `STACK_N` = 5 rings pile up between them; the admin sets FROM (20..50%), TO (up to 100%) and the mode in the Layout tab, settings key `headring` = { mode, from, to }, `headringDefault`; a marshal has no head ring, its body glows like with Ring and the orb over its star (halo) grows brighter and bigger with the points past marshal, `Look.HEAD_GLOW`). Gone (owner, 2026-11-09): Bar (until v3.2.26), Stacked rings with their opacity (v3.2.19 to v3.2.26), Head color (v3.2.23 to v3.2.24) and Head size (v3.2.25 to v3.2.26); a saved `bar` or `stack` reads as Ring, a saved `headsize` as Head ring. Rank rings (owner, v3.2.31): the general's foot ring and the marshal's two rings are silver and gold (`metal`, the default) or in the pawn's Ring color (`ring`, the shared `RING_MATS`); the admin picks it next to the points look, settings key `rankrings`, sent with `POST /api/admin/points`. `POST /api/admin/points`, Lobby `settings` key `points`, `/api/settings` as `points`;
+  glow) or Head ring (`headring`, owner, 2026-11-09: the head keeps its size; rings in the pawn's points ring color (`BAR_COLORS`, in the group `hrings`, a child of the head mesh) sit on the head ball between `HEAD_RING.FROM` = 20% and `TO` = 75% of its height from its foot, on the way to general, then again to marshal; mode `move`: one ring climbs from FROM to TO; mode `stack`: `STACK_N` = 5 rings pile up between them; the admin sets FROM (20..50%), TO (up to 100%) and the mode in the Layout tab, settings key `headring` = { mode, from, to }, `headringDefault`; a marshal has no head ring and shows its sign (star, diamond, crown) like with Ring). Gone (owner, 2026-11-09): Bar (until v3.2.26), Stacked rings with their opacity (v3.2.19 to v3.2.26), Head color (v3.2.23 to v3.2.24) and Head size (v3.2.25 to v3.2.26); a saved `bar` or `stack` reads as Ring, a saved `headsize` as Head ring. Rank rings (owner, v3.2.31): the general's foot ring and the marshal's two rings are silver and gold (`metal`, the default) or in the pawn's Ring color (`ring`, the shared `RING_MATS`); the admin picks it next to the points look, settings key `rankrings`, sent with `POST /api/admin/points`. `POST /api/admin/points`, Lobby `settings` key `points`, `/api/settings` as `points`;
   `setPointsLook` / `applyLook` / `pawnRadius` in `js/render3d.js`.
   **One Debug panel** (owner, 2026-11-04): Place pieces and Debug are one button, **Debug**, with one
   large text box (one command per line, run in order: piece lines go to `admin/place`, `rewind` /
@@ -746,7 +752,7 @@ on the server never changes.
 * `play s2B 4` move Blue piece 2 with the die 4. In the two-color game one option is the whole
   throw, so `play s2B 4 s1R 5` names both steps; with one step, Claude lists the options left.
 * `move 1 s2B 33`, `score 1 50` as in the debug console (`js/debugcmd.js`).
-Pieces are written `s` + number + color letter (R B G Y P T), as in the debug console: `P` is
+Pieces are written `s` + number + color letter (R B G Y N K P T), as in the debug console: `P` is
 Purple, so it cannot also mean "piece".
 
 ### 12.2 Voice chat (v3.0.0; owner, 2026-11-04)
