@@ -20,7 +20,7 @@ export const Look = {
   BOARD_COLORS: ["#f0e6c8", "#b59c6c"],
   // the pawn heads a player may choose on the first page (owner, 2026-12-09): the classic ball or an
   // animal (js/animals.js). Kept per user on the server; a player with two colors has the same head on both.
-  ANIMALS: ["classic", "lion", "rabbit", "cow", "python", "wolf"],
+  ANIMALS: ["classic", "lion", "rabbit", "cow", "wolf"],
   // how far an animal head is turned from facing the camera, in degrees (to the pawn's left, seen
   // from above): a test setting on the admin page's Layout tab (owner, 2026-12-09); the first is the default
   HEAD_ANGLES: [0, 45, 90, 135],

@@ -12,7 +12,7 @@ import { RollDie } from "./rolldie.js";
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 // the pawn heads on the first page (Look.ANIMALS)
-const ANIMAL_ICONS = { classic: "♟️", lion: "🦁", rabbit: "🐰", cow: "🐮", python: "🐍", wolf: "🐺" };
+const ANIMAL_ICONS = { classic: "♟️", lion: "🦁", rabbit: "🐰", cow: "🐮", wolf: "🐺" };
 
 function load() {
   try { return JSON.parse(localStorage.getItem("supermensch") || "{}"); } catch { return {}; }
