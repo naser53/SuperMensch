@@ -61,7 +61,7 @@ async function api(req, env, url) {
 
   if (parts[0] === "users" && req.method === "GET") return json(await lobby.users());
   // the server-wide settings every game page reads: the admin's piece and board colors (null = default)
-  const settings = async () => ({ colors: await lobby.colors(), board: await lobby.board(), rings: await lobby.rings(), hunter: await lobby.hunter(), points: await lobby.points(), headring: await lobby.headring(), rankrings: await lobby.rankrings(), openDays: await lobby.openDays(), openDaysDefault: OPEN_DAYS,
+  const settings = async () => ({ colors: await lobby.colors(), board: await lobby.board(), rings: await lobby.rings(), hunter: await lobby.hunter(), headAngle: await lobby.headAngle(), points: await lobby.points(), headring: await lobby.headring(), rankrings: await lobby.rankrings(), openDays: await lobby.openDays(), openDaysDefault: OPEN_DAYS,
     voice: { on: await lobby.voiceOn(), ready: voiceReady(env), relay: relayReady(env), chosen: await lobby.voiceMode(), mode: voiceMode(env, await lobby.voiceMode()) },
     defaults: Config.PIECE_COLORS, boardDefaults: Config.BOARD_COLORS, ringDefaults: Config.RING_COLORS,
     headringDefault: { mode: Config.HEAD_RING.MODE, from: Math.round(Config.HEAD_RING.FROM * 100), to: Math.round(Config.HEAD_RING.TO * 100) } });
@@ -275,6 +275,19 @@ export class Lobby extends StoredObject {
   setOpenDays(d) {
     this.sql.exec(`INSERT OR REPLACE INTO settings (k, v) VALUES ('openDays', ?)`, JSON.stringify(cleanOpenDays(d)));
     return this.openDays();
+  }
+
+  // how far animal heads turn from facing the camera, in degrees (Config.HEAD_ANGLES; a test setting)
+  headAngle() {
+    const r = this.sql.exec(`SELECT v FROM settings WHERE k = 'headangle'`).toArray();
+    const v = r.length ? JSON.parse(r[0].v) : null;
+    return Config.HEAD_ANGLES.includes(v) ? v : Config.HEAD_ANGLES[0];
+  }
+
+  setHeadAngle(deg) {
+    if (!Config.HEAD_ANGLES.includes(deg)) throw new Error("bad head angle");
+    this.sql.exec(`INSERT OR REPLACE INTO settings (k, v) VALUES ('headangle', ?)`, JSON.stringify(deg));
+    return this.headAngle();
   }
 
   // what the hunter carries in every game: "arrow" (default) or "sword"

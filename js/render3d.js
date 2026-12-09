@@ -43,6 +43,9 @@ export function setColors(list, board, rings) {
 }
 // what the hunter carries: "arrow" or "sword" (an admin setting for the whole server, like the colors)
 let HUNTER_WEAPON = "arrow";
+// how far animal heads turn from facing the camera (radians; Look.HEAD_ANGLES in degrees, admin setting)
+let HEAD_ANGLE = 0;
+export function setHeadAngle(deg) { HEAD_ANGLE = Look.HEAD_ANGLES.includes(deg) ? deg * Math.PI / 180 : 0; }
 export function setHunterWeapon(w) { HUNTER_WEAPON = w === "sword" ? "sword" : "arrow"; }
 // how a pawn shows its own points: "ring" (a ring that climbs the body to general, again to marshal;
 // a marshal glows instead) or "headring" (rings in the points color on the head ball, from HR_FROM
@@ -1841,8 +1844,8 @@ export class Board3D {
     if (this.uprightLabels) {
       const az = this.cameraAzimuth();
       for (const l of this.uprightLabels) l.rotation.y = az;
-      // animal heads look at the camera, whichever way their pawn (or hunter) is turned
-      for (const grp of this.pieceGroup.children) if (grp.userData.head) grp.userData.head.rotation.y = az - grp.rotation.y;
+      // animal heads look at the camera, turned by the admin's HEAD_ANGLE, whichever way their pawn (or hunter) is turned
+      for (const grp of this.pieceGroup.children) if (grp.userData.head) grp.userData.head.rotation.y = az + HEAD_ANGLE - grp.rotation.y;
     }
     this.stepDice(now, k);
     this.stepShine(now);

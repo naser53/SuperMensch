@@ -120,6 +120,7 @@ const picker = (kind, i, name, value, def) => `<label><span class="sw"><input ty
 async function loadColors(d) {
   d = d || await api("settings");
   showHunter(d);
+  $("#headAngle").value = String(d.headAngle ?? 0);
   showPoints(d);
   showVoice(d);
   $("#openDays").value = Number.isInteger(d.openDays) ? d.openDays : (d.openDaysDefault ?? 7);
@@ -156,6 +157,10 @@ const showHunter = d => { const x = document.querySelector(`[name=hunter][value=
 $("#openDaysBtn").onclick = async () => {
   try { const d = await api("admin/opendays", { days: Math.round(+$("#openDays").value) }); $("#openDays").value = d.openDays; show("#openDaysMsg", T("saved_dot")); }
   catch (e) { show("#openDaysMsg", e.message, true); }
+};
+$("#headAngleBtn").onclick = async () => {
+  try { const d = await api("admin/headangle", { deg: +$("#headAngle").value }); $("#headAngle").value = String(d.headAngle); show("#headAngleMsg", T("saved_dot")); }
+  catch (e) { show("#headAngleMsg", e.message, true); }
 };
 $("#hunterBtn").onclick = async () => {
   try { showHunter(await api("admin/hunter", { hunter: document.querySelector("[name=hunter]:checked").value })); show("#hunterMsg", T("saved_dot")); }

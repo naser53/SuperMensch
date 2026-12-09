@@ -413,7 +413,9 @@ the fingerprint.
   such as cat and dog, and bear, eagle and elephant after a trial). Each is a few plain shapes in the
   pawn's color with one clear sign (mane, long ears, horns, coiled neck, pointed ears and snout),
   `js/animals.js`. A player with two colors has the same head on both; the hunter has it too. The
-  heads always face the camera (`frame()`). The number and the rank sign go up by how much the head
+  heads face the camera (`frame()`), turned by a test setting on the admin page's Layout tab: 0, 45,
+  90 or 135 degrees to the pawn's left (`Look.HEAD_ANGLES`, settings key `headangle`,
+  `POST /api/admin/headangle`, `setHeadAngle`; owner, 2026-12-09: facing the camera did not look right). The number and the rank sign go up by how much the head
   is taller than the ball (`userData.lift`). An animal head has no head rings: with the points look
   Head ring its points show as the body ring. The first page shows, under a picked name, six buttons
   (emoji and name) to pick the head; it is kept per **user** on the server (Lobby `users.animal`),
