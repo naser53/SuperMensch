@@ -409,9 +409,11 @@ the fingerprint.
   The pawn's body never glows, so its color stays (owner, 2026-12-09: the old gold glow turned a
   black marshal olive and a red one orange). The base ring is silver for a general, gold (with a second ring) for a marshal.
 * **Animal heads** (owner, 2026-12-09; v3.5.0): a player may swap the pawns' ball head for an animal:
-  classic (the ball), lion, rabbit, cow, python or wolf (`Look.ANIMALS`; the owner dropped look-alikes
-  such as cat and dog, and bear, eagle and elephant after a trial). Each is a few plain shapes in the
-  pawn's color with one clear sign (mane, long ears, horns, coiled neck, pointed ears and snout),
+  classic (the ball), lion, rabbit, cow or wolf (`Look.ANIMALS`; the owner dropped look-alikes
+  such as cat and dog, and bear, eagle, elephant and python after a trial). The face is a light mask
+  on the front of the head (`FACE`), and the head lies back 45° (`TILT`) so the face looks up at the
+  camera (owner, 2026-12-09: a head all in the pawn's color showed no face). Each is a few plain shapes in the
+  pawn's color with one clear sign (mane, long ears, horns, pointed ears and snout),
   `js/animals.js`. A player with two colors has the same head on both; the hunter has it too. The
   heads face the camera (`frame()`), turned by a test setting on the admin page's Layout tab: 0, 45,
   90 or 135 degrees to the pawn's left (`Look.HEAD_ANGLES`, settings key `headangle`,
