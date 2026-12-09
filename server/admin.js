@@ -87,7 +87,7 @@ export async function adminApi(what, body, { env, lobby, settings, json, fail })
     await env.ROOM.get(env.ROOM.idFromName(body.id)).setName(name);
     return json(await lobby.renameGame(body.id, name));
   }
-  // Copy the whole server (owner, 2026-11-10: the game runs on Cloudflare and on a Linux server):
+  // Copy the whole server (owner, 2026-11-10):
   // export gives the lobby's tables and every room's; import replaces this server's with them
   // (tools/linux/copy-games.mjs). Rooms not in the copy stay as they are.
   if (what === "export") {

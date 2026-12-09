@@ -11,8 +11,7 @@ Working rules:
 * Run `npm test` before every commit. After a deliberate rule change, run
   `node tests/golden.mjs --record`, and update `docs/rules-fa.*` and both handoff files.
 * `npm run build` makes `server/public/index.html`, the game page of the server. Pushing to `main` deploys the
-  server: the owner's Linux server (VPS) pulls `main` every minute (handoff 12.4). The game left
-  Cloudflare (owner, 2026-12-09); there is no Cloudflare deploy any more. Keep
+  server: the owner's Linux server (VPS) pulls `main` every minute (handoff 12.4). Keep
   `server/node/` working when the server code changes (`tests/linux-server.test.mjs`). The game is online only (owner, 2026-11-06): no offline file, nothing in the releases but notes.
 * Keep screenshots and scratch files out of the repo.
 * Ask the owner before expensive or ambiguous changes; small clear ones, just do.

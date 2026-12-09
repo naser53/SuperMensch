@@ -4,6 +4,14 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.4.1 (2026-12-09)
+
+* The game left Cloudflare (owner): it runs only on the owner's own server. Removed the Cloudflare
+  deploy workflow, `wrangler.toml` and the `wrangler` package, the `cloudflare:workers` shim (the
+  server objects now build on `server/stored.js`), and Cloudflare Realtime voice (voice goes through
+  the server's own relay, or peer to peer). `supermensch-copy` now needs the other server's address.
+  The development page asks `https://sm.wiengame.com`.
+
 ## v3.4.0 (2026-12-09)
 
 * New piece colors, as players found green and teal, and blue and purple, too alike: the 6-color

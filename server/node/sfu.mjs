@@ -1,8 +1,7 @@
-// The server's own voice relay on Linux (owner, 2026-11-10: the VPS needs nothing from Cloudflare).
+// The server's own voice relay (owner, 2026-11-10).
 // A small SFU (selective forwarding unit) inside the game server, built on werift (WebRTC in plain
 // JavaScript): every device sends its microphone here once, and the relay forwards it to the
-// devices that listen. It answers the same calls as Cloudflare Realtime SFU (server/voice.js, sfu()),
-// so the room and the game page are the same for both:
+// devices that listen. The room (server/worker.js, through server/voice.js sfu()) calls:
 //   session()                          a new session (one RTCPeerConnection here)
 //   push(sid, sdp, [{mid, trackName}])  the page's offer with its microphone -> our answer
 //   pull(sid, [{sessionId, trackName}]) forward those microphones -> our offer (renegotiate)

@@ -31,8 +31,9 @@ export const Look = {
   // SHAKE_AMP board units side to side, SHAKE_TURN radians of wobble) and a big arrow (SIZE px long,
   // COLOR) comes from the far side of the dice, from DIST px away, and points at them for ARROW_MS
   KEEP_HINT: { SHAKE_MS: 650, SHAKE_AMP: 0.12, SHAKE_TURN: 0.35, ARROW_MS: 1800, SIZE: 150, DIST: 170, COLOR: "#e0352b" },
-  // the online server (v2); a page served by another host (such as the downloaded file) asks it
-  SERVER_URL: "https://supermensch-dev.ndaneshi.workers.dev",
+  // the server a development page (index.html served from the folder) asks: the owner's server
+  // (for a local one started with `node server/node/main.mjs`, use http://localhost:8080)
+  SERVER_URL: "https://sm.wiengame.com",
   // voice chat in online games (js/voice.js): the microphone's bit rate (Opus, bit/s; about 15 MB an
   // hour), the loudness that lights a speaker's chip (0..1, RMS), how long it stays lit (ms), and how
   // often the loudness is measured (ms); RETRY_MS: how long a broken connection or a stopped voice

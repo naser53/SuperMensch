@@ -91,7 +91,7 @@ async function loadUsers() {
   });
 }
 
-// voice chat: the server-wide switch, and whether Cloudflare Realtime is set up (server/voice.js)
+// voice chat: the server-wide switch, and whether the relay is there (server/voice.js)
 const showVoice = d => {
   const v = d.voice || {};
   $("#voiceOn").checked = !!v.on;

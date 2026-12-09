@@ -65,7 +65,7 @@ test("the Linux server serves the pages, makes rooms, plays over a WebSocket and
   } finally { await s.stop(); }
 });
 
-// voice on the Linux server: its own relay and peer to peer, nothing from Cloudflare (owner, 2026-11-10)
+// voice on the Linux server: its own relay and peer to peer (owner, 2026-11-10)
 import { localSfu, turnServers } from "../server/node/sfu.mjs";
 import crypto from "node:crypto";
 

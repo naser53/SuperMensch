@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Install (or repair) the SuperMensch server on an Ubuntu machine (owner, 2026-11-10: the game runs
-# on Cloudflare and on the owner's Linux server, from the same code). Run as root:
+# Install (or repair) the SuperMensch server on an Ubuntu machine (owner, 2026-11-10; since
+# 2026-12-09 the only home of the game). Run as root:
 #   curl -fsSL https://raw.githubusercontent.com/naser53/SuperMensch/main/tools/linux/install.sh | sudo bash
 # With a domain name (its A record points at this server): HTTPS through Caddy, which gets and
 # renews the certificate by itself; the game then listens on 127.0.0.1:8080 behind it. The owner's
@@ -18,7 +18,7 @@
 #   supermensch-update.timer      every minute: a new commit on main is pulled, built and started
 #   coturn and voice settings     voice chat on this server alone (tools/linux/voice.sh)
 #   supermensch-update, supermensch-copy, supermensch-voice   commands (update now; copy the games
-#                                 from Cloudflare; set up voice chat again)
+#                                 from another SuperMensch server; set up voice chat again)
 set -euo pipefail
 
 REPO="${REPO:-https://github.com/naser53/SuperMensch.git}"

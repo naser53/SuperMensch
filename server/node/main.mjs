@@ -1,17 +1,15 @@
-// The SuperMensch server on Linux (owner, 2026-11-10): the same server code as on Cloudflare
-// (server/worker.js), with server/node/runtime.mjs in place of Cloudflare's runtime.
+// The SuperMensch server on Linux (owner, 2026-11-10): the server code (server/worker.js) with
+// server/node/runtime.mjs for its storage and sockets.
 //   node server/node/main.mjs          (Node 22.13 or newer; npm run build first for the pages)
 // Settings come from the environment (on the server: /etc/supermensch.env, see tools/linux/):
 //   PORT (default 8080), HOST (default: every address; 127.0.0.1 behind Caddy), DATA_DIR (default ./data: the SQLite files), ADMIN_KEY, and for voice
-//   chat (the server's own relay, server/node/sfu.mjs; nothing from Cloudflare) VOICE_PORTS, VOICE_IP, TURN_SECRET, TURN_HOST, TURN_PORT.
+//   chat (the server's own relay, server/node/sfu.mjs) VOICE_PORTS, VOICE_IP, TURN_SECRET, TURN_HOST, TURN_PORT.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { register } from "node:module";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 
-register("./hooks.mjs", import.meta.url);
 const { default: worker, Lobby, GameRoom } = await import("../worker.js");
 const { isGameId } = await import("../core.js");
 const { Namespace, Socket, queued } = await import("./runtime.mjs");
@@ -29,7 +27,7 @@ env.SFU = localSfu({ ports: process.env.VOICE_PORTS, ip: process.env.VOICE_IP, t
 env.LOBBY = new Namespace(Lobby, path.join(DATA, "lobby"), env);
 env.ROOM = new Namespace(GameRoom, path.join(DATA, "rooms"), env);
 
-// the pages (Cloudflare's static assets): /x is x, else x.html, else x/index.html
+// the pages (env.ASSETS): /x is x, else x.html, else x/index.html
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".mp3": "audio/mpeg",
   ".ogg": "audio/ogg", ".wav": "audio/wav", ".ttf": "font/ttf", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8" };
@@ -67,7 +65,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// a device's WebSocket: /api/games/<ID>/ws (GameRoom.fetch on Cloudflare)
+// a device's WebSocket: /api/games/<ID>/ws
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
 server.on("upgrade", (req, sock, head) => {
   const m = /^\/api\/games\/([^/?]+)\/ws(?:\?|$)/.exec(req.url);

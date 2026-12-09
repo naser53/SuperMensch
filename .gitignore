@@ -3,7 +3,5 @@ dist/
 server/public/admin-page.js
 *.png
 !fonts/*.png
-.dev.vars
-.wrangler/
 server/public/index.html
 data/

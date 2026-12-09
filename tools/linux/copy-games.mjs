@@ -1,8 +1,8 @@
-// Copy every room, user and setting from one SuperMensch server to another (owner, 2026-11-10:
-// the game runs on Cloudflare and on a Linux server). The target's lobby is replaced by the copy.
+// Copy every room, user and setting from one SuperMensch server to another (owner, 2026-11-10).
+// The target's lobby is replaced by the copy.
 //   FROM_KEY=... TO_KEY=... node tools/linux/copy-games.mjs <from-url> <to-url>
-// e.g. from https://supermensch-dev.ndaneshi.workers.dev to http://localhost (on the Linux server:
-// `sudo supermensch-copy`, which asks for the keys). Uses the admin routes export and import.
+// (on the Linux server: `sudo supermensch-copy <from-url>`, which asks for the keys). Uses the admin
+// routes export and import.
 const [from, to] = process.argv.slice(2);
 const { FROM_KEY, TO_KEY } = process.env;
 if (!from || !to || !FROM_KEY || !TO_KEY) {
