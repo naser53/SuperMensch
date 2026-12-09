@@ -4,6 +4,14 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.5.0 (2026-12-09)
+
+* Animal heads (owner): on the first page, under a picked name, a player picks the head of their
+  pawns: classic (the ball), lion, rabbit, cow, python or wolf. Kept per user on the server, so it
+  holds in every room; a player with two colors has it on both, the hunter too. The heads face the
+  camera; the number and rank sign sit higher over a taller head; an animal head shows its points as
+  the body ring (no head rings). `POST /api/games/<ID>/animal`; `animals` in the room's state.
+
 ## v3.4.1 (2026-12-09)
 
 * The game left Cloudflare (owner): it runs only on the owner's own server. Removed the Cloudflare

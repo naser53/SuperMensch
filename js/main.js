@@ -11,6 +11,8 @@ import { RollDie } from "./rolldie.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// the pawn heads on the first page (Look.ANIMALS)
+const ANIMAL_ICONS = { classic: "♟️", lion: "🦁", rabbit: "🐰", cow: "🐮", python: "🐍", wolf: "🐺" };
 
 function load() {
   try { return JSON.parse(localStorage.getItem("supermensch") || "{}"); } catch { return {}; }
@@ -193,6 +195,7 @@ class App {
       // the room's passkey: four digits from the grown-up who made the room
       if (this.pick.id === r.id) h += `<div class="passkey-row"><label>${this.T("passkey")} <input id="pk" class="passkey" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" value="${esc(this.pick.passkey || "")}"></label></div>`;
       if (r.colorsOpen && this.pick.id === r.id) for (const i of this.pick.seats) h += this.roomColorsHtml(r, i);
+      if (this.pick.id === r.id) for (const i of this.pick.seats) h += this.roomAnimalHtml(r, i);
       h += "</div>";
     }
     return h + `<button class="btn primary start" data-act="join" ${this.pick.seats.length ? "" : "disabled"}>${this.T("start")}</button> ` +
@@ -232,6 +235,31 @@ class App {
     return `<div class="room-colors"><div class="muted small">${this.T(two ? "pick_colors_two" : "pick_colors_one", { p: esc(p.name) })}</div>${s}</div>`;
   }
 
+  // the head of a seat's pawns (Look.ANIMALS; owner, 2026-12-09): look only, so it may change any
+  // time; the server keeps it for the user, in every room
+  roomAnimalHtml(r, i) {
+    const p = r.players[i], now = p.animal || Look.ANIMALS[0];
+    const b = Look.ANIMALS.map(a => `<button class="choice animal${a === now ? " sel" : ""}" data-act="room_animal" data-val="${r.id}:${i}:${a}" title="${esc(this.T("animal_" + a))}">` +
+      `<span class="animal-icon">${ANIMAL_ICONS[a]}</span> ${esc(this.T("animal_" + a))}</button>`).join("");
+    return `<div class="room-animal"><div class="muted small">${this.T("pick_animal", { p: esc(p.name) })}</div><div class="choices">${b}</div></div>`;
+  }
+
+  async pickRoomAnimal(id, i, a) {
+    const r = Array.isArray(this.rooms) && this.rooms.find(x => x.id === id), p = r && r.players[i];
+    if (!p || p.animal === a) return;
+    if (!/^\d{4}$/.test(this.pick.passkey || "")) { this.showToast(this.T("passkey_need"), true); return; }
+    try {
+      const res = await fetch(`${apiBase()}/api/games/${encodeURIComponent(id)}/animal`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ seat: i, animal: a, passkey: this.pick.passkey }) });
+      if (!res.ok) {
+        const why = String((await res.json().catch(() => ({}))).error || "");
+        this.showToast(this.T(why === "passkey wait" ? "passkey_wait" : why === "passkey" ? "passkey_wrong" : "rooms_error"));
+        if (why === "passkey") { this.pick.passkey = ""; keepPasskey(id, ""); }
+      }
+    } catch { this.showToast(this.T("rooms_error")); }
+    this.loadRooms();
+  }
+
   async pickRoomColor(id, i, c) {
     const r = Array.isArray(this.rooms) && this.rooms.find(x => x.id === id), p = r && r.players[i];
     if (!p || p.colors.includes(c)) return;
@@ -261,6 +289,7 @@ class App {
       return;
     }
     if (act === "room_color") { const [id, i, c] = String(val).split(":"); this.pickRoomColor(id, +i, +c); return; }
+    if (act === "room_animal") { const [id, i, a] = String(val).split(":"); this.pickRoomAnimal(id, +i, a); return; }
     if (act === "join") {
       if (!this.pick.seats.length) return;
       if (!/^\d{4}$/.test(this.pick.passkey || "")) { this.showToast(this.T("passkey_need"), true); return; }
@@ -1200,7 +1229,7 @@ class App {
     this.seenLast = this.game.lastDice;      // the last throw is history: not thrown again, crossed out, on load
     this.prevTurn = undefined;
     $("#setup").hidden = true;
-    this.board.setGame(this.game, p => shape(tr(this.lang, this.game.players[p].name)));
+    this.board.setGame(this.game, p => shape(tr(this.lang, this.game.players[p].name)), m.animals || []);
     const me = this.game.players[o.seats[0]];
     if (me) this.board.fitView(me.colors);
     this.nextAi = performance.now() + this.delay;

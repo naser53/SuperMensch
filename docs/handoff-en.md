@@ -408,6 +408,19 @@ the fingerprint.
   (look only, admin-settable in Game rules, Ranks; `signTex`, `SIGN`, `HALO` in `js/render3d.js`).
   The pawn's body never glows, so its color stays (owner, 2026-12-09: the old gold glow turned a
   black marshal olive and a red one orange). The base ring is silver for a general, gold (with a second ring) for a marshal.
+* **Animal heads** (owner, 2026-12-09; v3.5.0): a player may swap the pawns' ball head for an animal:
+  classic (the ball), lion, rabbit, cow, python or wolf (`Look.ANIMALS`; the owner dropped look-alikes
+  such as cat and dog, and bear, eagle and elephant after a trial). Each is a few plain shapes in the
+  pawn's color with one clear sign (mane, long ears, horns, coiled neck, pointed ears and snout),
+  `js/animals.js`. A player with two colors has the same head on both; the hunter has it too. The
+  heads always face the camera (`frame()`). The number and the rank sign go up by how much the head
+  is taller than the ball (`userData.lift`). An animal head has no head rings: with the points look
+  Head ring its points show as the body ring. The first page shows, under a picked name, six buttons
+  (emoji and name) to pick the head; it is kept per **user** on the server (Lobby `users.animal`),
+  so it holds in every room, and may change at any time (look only): `POST /api/games/<ID>/animal
+  {seat, animal, passkey}`; the room's devices load the game again (`{t:"recolor"}`). The room sends
+  `animals` (per player) with `{t:"state"}`; `/api/games` and `/api/users` carry `animal`.
+  Mockups: project notes `notes/animal-heads/`.
 * The **hunter** is a pawn carrying an arrow at its side (no bow, owner 2026-11-02; short and thick, at head height, through the
   middle of the pawn, moved 5% of its length towards the tip, 2026-11-03); the arrow points in
   its running direction (forward or backward).
@@ -478,6 +491,7 @@ the fingerprint.
 | `js/dicesound.js` | The dice-throw recordings (`sounds/dice-one.mp3`, `sounds/dice-many.mp3`) as base64 |
 | `js/rolldie.js` | The roll button's Dice3D die: one persistent face layer over the button, one animation loop, spring-eased on/off |
 | `js/render3d.js` | `Board3D`: 3D board with Three.js, animations, effects |
+| `js/animals.js` | The animal pawn heads (`animalHead`), shared geometry per animal |
 | `js/main.js` | `App`: room list, ribbon, click state machine, online game loop |
 | `css/style.css` | Layout, ribbon, card, menus, responsive rules |
 | `tests/rules.test.mjs` | 37 rule tests (`node:test`) |

@@ -472,3 +472,8 @@ label.check.on { color: var(--accent); }
 .chip .vq { display: inline-flex; align-items: center; border: 0; background: none; padding: 0 1px; color: #2f9a4f; cursor: pointer; }
 .chip .vq.shut { color: var(--muted); }
 .chip .vq.off { color: var(--accent); }
+/* the pawn head picker on the first page (owner, 2026-12-09) */
+.room-animal { margin: 8px 0 2px; }
+.room-animal .choices { margin-top: 4px; }
+#setup .choice.animal { padding: 6px 10px; }
+.animal-icon { font-size: 1.3em; line-height: 1; vertical-align: middle; }
