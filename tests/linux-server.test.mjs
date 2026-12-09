@@ -57,6 +57,11 @@ test("the Linux server serves the pages, makes rooms, plays over a WebSocket and
     assert.deepEqual((await hello(s.port, mk.id, pk)).animals, ["wolf", "classic"]);
     assert.equal((await (await fetch(s.base + "/api/games")).json())[0].players[0].animal, "wolf");
     assert.equal((await (await fetch(s.base + "/api/users")).json())[0].animal, "wolf");
+    // the admin's test setting: how far animal heads turn from facing the camera
+    assert.equal((await (await fetch(s.base + "/api/settings")).json()).headAngle, 0);
+    assert.equal((await (await fetch(s.base + "/api/admin/headangle", { method: "POST", headers: H, body: JSON.stringify({ deg: 90 }) })).json()).headAngle, 90);
+    assert.equal((await fetch(s.base + "/api/admin/headangle", { method: "POST", headers: H, body: JSON.stringify({ deg: 30 }) })).status, 400);
+    assert.equal((await (await fetch(s.base + "/api/settings")).json()).headAngle, 90);
     const dump = await (await fetch(s.base + "/api/admin/export", { method: "POST", headers: H, body: "{}" })).json();
     assert.ok(dump.rooms[mk.id].meta.length);
     await s.stop();

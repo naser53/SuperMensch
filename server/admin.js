@@ -42,6 +42,10 @@ export async function adminApi(what, body, { env, lobby, settings, json, fail })
     await lobby.setOpenDays(body.days);
     return json(await settings());
   }
+  if (what === "headangle" && body) {       // animal heads: degrees from facing the camera (a test setting)
+    await lobby.setHeadAngle(body.deg);
+    return json(await settings());
+  }
   if (what === "hunter" && body) {          // what the hunter carries: "arrow" or "sword"
     await lobby.setHunter(body.hunter);
     return json(await settings());

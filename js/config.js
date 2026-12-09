@@ -157,6 +157,7 @@ export class Config {
   static RING_COLORS = Look.RING_COLORS;
   static HEAD_RING = Look.HEAD_RING;
   static ANIMALS = Look.ANIMALS;
+  static HEAD_ANGLES = Look.HEAD_ANGLES;
   static SERVER_URL = Look.SERVER_URL;
   static VOICE = Look.VOICE;
 

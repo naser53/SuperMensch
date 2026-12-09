@@ -4,6 +4,12 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.5.1 (2026-12-09)
+
+* Animal heads: a test setting on the admin page (Layout tab, "Animal heads") turns them 0, 45, 90
+  or 135 degrees from facing the camera (owner: facing the camera did not look right). Settings key
+  `headangle`, `POST /api/admin/headangle {deg}`, `headAngle` in `/api/settings`.
+
 ## v3.5.0 (2026-12-09)
 
 * Animal heads (owner): on the first page, under a picked name, a player picks the head of their
