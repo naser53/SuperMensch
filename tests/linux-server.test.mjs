@@ -46,6 +46,17 @@ test("the Linux server serves the pages, makes rooms, plays over a WebSocket and
     const st = await hello(s.port, mk.id, pk);
     assert.deepEqual(st.mine, [0]);
     assert.ok(st.game && st.game.pending);
+    assert.deepEqual(st.animals, ["classic", "classic"]);       // nobody picked a head yet: the ball
+    // a child picks the head of a seat's pawns (look only, kept per user; owner, 2026-12-09)
+    const pickAnimal = (seat, animal, passkey = pk) => fetch(`${s.base}/api/games/${mk.id}/animal`, { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ seat, animal, passkey }) });
+    assert.equal((await pickAnimal(0, "wolf", "0000" === pk ? "1111" : "0000")).status, 403);   // wrong passkey
+    assert.equal((await pickAnimal(1, "wolf")).status, 400);                                   // a computer's seat
+    assert.equal((await pickAnimal(0, "dragon")).status, 400);
+    assert.equal((await pickAnimal(0, "wolf")).status, 200);
+    assert.deepEqual((await hello(s.port, mk.id, pk)).animals, ["wolf", "classic"]);
+    assert.equal((await (await fetch(s.base + "/api/games")).json())[0].players[0].animal, "wolf");
+    assert.equal((await (await fetch(s.base + "/api/users")).json())[0].animal, "wolf");
     const dump = await (await fetch(s.base + "/api/admin/export", { method: "POST", headers: H, body: "{}" })).json();
     assert.ok(dump.rooms[mk.id].meta.length);
     await s.stop();

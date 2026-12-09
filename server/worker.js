@@ -36,6 +36,8 @@ const pointsLook = w => w === "headsize" ? "headring" : POINTS_LOOKS.includes(w)
 // pawn's Ring color; owner, 2026-11-09)
 const RANK_RINGS = ["metal", "ring"];
 const rankRings = w => (RANK_RINGS.includes(w) ? w : RANK_RINGS[0]);
+// a player's pawn head: the user's choice (Lobby.animals), the classic ball for a computer
+const animalOf = (animals, p) => (!p.isAi && animals[p.user]) || Config.ANIMALS[0];
 const VOICE_KEYS = ["sessions", "voice"];
 const keepVoice = a => Object.fromEntries(VOICE_KEYS.filter(k => a && a[k] !== undefined).map(k => [k, a[k]]));
 const fail = (msg, status = 400) => json({ error: msg }, status);
@@ -71,7 +73,8 @@ async function api(req, env, url) {
   }
   if (parts[0] === "games" && parts.length === 1) {
     if (req.method === "GET") {        // with the seats held right now by a connected device
-      const gs = await lobby.openGames();
+      const gs = await lobby.openGames(), animals = await lobby.animals();
+      for (const g of gs) for (const p of g.players) p.animal = animalOf(animals, p);
       await Promise.all(gs.map(async g => {
         const room = env.ROOM.get(env.ROOM.idFromName(g.id));
         g.held = Object.keys(await room.held()).map(Number);
@@ -98,6 +101,16 @@ async function api(req, env, url) {
     const room = env.ROOM.get(env.ROOM.idFromName(parts[1]));
     if (parts[2] === "ws") return room.fetch(req);
     if (parts[2] === "voice" && body) return json(await room.voice(body));   // voice chat (server/voice.js)
+    if (parts[2] === "animal" && body) {           // a child picks the head of a seat's pawns (look only, kept per user)
+      const ok = await room.passkeyOk(body.passkey);
+      if (ok !== "ok") return fail(ok === "wait" ? "passkey wait" : "passkey", 403);
+      const user = await room.seatUser(body.seat);
+      if (!user) return fail("no such seat");
+      if (!Config.ANIMALS.includes(body.animal)) return fail("no such animal");
+      await lobby.setAnimal(user, body.animal);
+      await room.animalsChanged();
+      return json({ ok: true });
+    }
     if (parts[2] === "colors" && body) {           // a child picks the colors of a seat, before the first move
       const ok = await room.passkeyOk(body.passkey);
       if (ok !== "ok") return fail(ok === "wait" ? "passkey wait" : "passkey", 403);
@@ -124,6 +137,7 @@ export class Lobby extends StoredObject {
     const cols = this.sql.exec(`PRAGMA table_info(users)`).toArray().map(c => c.name);
     if (!cols.includes("can_create")) this.sql.exec(`ALTER TABLE users ADD COLUMN can_create INTEGER NOT NULL DEFAULT 0`);
     if (!cols.includes("voice")) this.sql.exec(`ALTER TABLE users ADD COLUMN voice INTEGER NOT NULL DEFAULT 0`);
+    if (!cols.includes("animal")) this.sql.exec(`ALTER TABLE users ADD COLUMN animal TEXT`);
     const gcols = this.sql.exec(`PRAGMA table_info(games)`).toArray().map(c => c.name);
     if (!gcols.includes("passkey")) this.sql.exec(`ALTER TABLE games ADD COLUMN passkey TEXT`);
     if (!this.sql.exec(`SELECT COUNT(*) AS n FROM users`).one().n)
@@ -131,7 +145,19 @@ export class Lobby extends StoredObject {
   }
 
   users() {
-    return this.sql.exec(`SELECT id, name, voice FROM users ORDER BY id`).toArray().map(u => ({ id: u.id, name: u.name, voice: !!u.voice }));
+    return this.sql.exec(`SELECT id, name, voice, animal FROM users ORDER BY id`).toArray()
+      .map(u => ({ id: u.id, name: u.name, voice: !!u.voice, animal: Config.ANIMALS.includes(u.animal) ? u.animal : Config.ANIMALS[0] }));
+  }
+
+  // each user's pawn head (Config.ANIMALS), by user id; a user who never picked one has the classic ball
+  animals() {
+    return Object.fromEntries(this.users().map(u => [u.id, u.animal]));
+  }
+
+  setAnimal(id, animal) {
+    if (!Config.ANIMALS.includes(animal)) throw new Error("no such animal");
+    if (!this.sql.exec(`SELECT id FROM users WHERE id = ?`, id | 0).toArray().length) throw new Error("no such user");
+    this.sql.exec(`UPDATE users SET animal = ? WHERE id = ?`, animal, id | 0);
   }
 
   // voice chat (owner, 2026-11-04): may this player talk (the admin's tick per player)
@@ -389,7 +415,7 @@ export class Lobby extends StoredObject {
 //                   { t: "mute", on }                        voice: this device's microphone muted / open
 //                   { t: "rtc", from, to, desc }             voice, peer to peer: an offer or answer for
 //                                                            the device holding session `to`
-//   room -> device  { t: "state", id, name, setup, events, seats, fp, view, mine, taken }
+//   room -> device  { t: "state", id, name, setup, events, seats, fp, view, mine, taken, animals }
 //                   (mine: the seats this device got; taken: wanted seats another device holds;
 //                   voice: { on, can, mode } the room has voice chat / this device may talk / "relay"
 //                   or "p2p"; voices as below)
@@ -584,6 +610,22 @@ export class GameRoom extends StoredObject {
 
   held() { return this._seats(); }
 
+  // the user who plays a seat (null for a computer or no such seat)
+  seatUser(seat) {
+    const room = this._load(), p = room && Number.isInteger(seat) ? room.setup.players[seat] : null;
+    return p && !p.isAi ? p.user : null;
+  }
+
+  // the pawn head of each player (Config.ANIMALS), from the users' choices in the Lobby
+  async _animals(setup) {
+    const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName("lobby"));
+    const animals = await lobby.animals();
+    return setup.players.map(p => animalOf(animals, p));
+  }
+
+  // a player picked another head: the devices in the game load it again (like a recolor)
+  async animalsChanged() { this._all({ t: "recolor" }); }
+
   // a player's passkey for this room (the Lobby keeps the room's): "ok", "wrong" or "wait"
   async passkeyOk(given) {
     const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName("lobby"));
@@ -628,7 +670,7 @@ export class GameRoom extends StoredObject {
         if (token && o.token === token && (o.seats || []).some(s => seats.includes(s)))
           o.ws.serializeAttachment({ device: o.device, token: o.token, seats: o.seats.filter(s => !seats.includes(s)), debug: !!o.debug, ...keepVoice(o) });
       ws.serializeAttachment({ device, token, seats, debug: !!msg.debug, ...keepVoice(old) });
-      this._send(ws, { t: "state", ...this.snapshot(), game: room.gameView(), mine: seats, taken, debug: this._debugBy(ws),
+      this._send(ws, { t: "state", ...this.snapshot(), game: room.gameView(), mine: seats, taken, debug: this._debugBy(ws), animals: await this._animals(room.setup),
         voice: { on: vi.on, can: voiceCan(room.setup.players, seats, vi.users, vi.on), mode: vi.mode }, voices: this._voices() });
       this._all({ t: "seats", seats: this._seats() });
       this._debugAll();

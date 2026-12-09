@@ -18,6 +18,9 @@ export const Look = {
   // the board's own colors on the 6- and 8-color boards: its surface and its edge (the 4-color board
   // keeps its classic cream and red unless the admin sets them). The admin may change both too.
   BOARD_COLORS: ["#f0e6c8", "#b59c6c"],
+  // the pawn heads a player may choose on the first page (owner, 2026-12-09): the classic ball or an
+  // animal (js/animals.js). Kept per user on the server; a player with two colors has the same head on both.
+  ANIMALS: ["classic", "lion", "rabbit", "cow", "python", "wolf"],
   // the points ring and bar of a pawn, per pawn color (as PIECE_COLORS): light turquoise on red,
   // yellow on blue, light pink on green, navy on yellow, dark purple on pink, light green on black,
   // yellow on purple, dark red on light turquoise. The admin may change each one too (owner, 2026-11-09).

@@ -6,6 +6,7 @@ import { boardFor } from "./boards.js";
 import { TUN, YARD } from "./view.js";
 import { sound, rollLead } from "./sound.js";
 import { Look } from "./look.js";
+import { animalHead } from "./animals.js";
 
 // the 6-color board uses the first 6, the 4-color board the first 4, the 8-color board all (owner, 2026-12-09)
 export const COLORS = Look.PIECE_COLORS.slice();
@@ -448,9 +449,11 @@ export class Board3D {
   }
 
   // ------------------------------------------------------------ board
-  setGame(game, playerName) {
+  // animals: each player's pawn head (Look.ANIMALS; "classic" or missing = the ball), from the server
+  setGame(game, playerName, animals = []) {
     this.game = game;
     this.playerName = playerName;    // (playerIndex) -> display text
+    this.animals = animals;
     this.n = game.cfg.n_colors;
     this.data = boardFor(this.n, game.cfg.corridor_len);
     for (const g of [this.boardGroup, this.tunnelGroup, this.previewGroup, this.pieceGroup, this.targetGroup]) g.clear();
@@ -647,14 +650,10 @@ export class Board3D {
       for (let i = 0; i < g.cfg.pieces_per_color; i++) {
         const mat = new THREE.MeshStandardMaterial({ color: COLORS[col], roughness: 0.35, metalness: 0.05 });
         const grp = new THREE.Group();
-        for (const geo of this.pawnGeo) {
-          const m = new THREE.Mesh(geo, mat);
-          m.castShadow = true;
-          m.userData.piece = ["p", col, i];
-          grp.add(m);
-        }
+        const head = this.addPawnMeshes(grp, mat, ["p", col, i], COLORS[col], this.animalOfColor(col));
+        const lift = head ? head.lift : 0;
         const lab = this.numberSprite(String(i + 1), COLORS[col]);
-        lab.position.y = 1.18;
+        lab.position.y = 1.18 + lift;
         grp.add(lab);
         const gold = new THREE.MeshStandardMaterial({ color: "#d4a017", metalness: 0.6, roughness: 0.3 });
         const ring1 = new THREE.MeshStandardMaterial({ color: SILVER, metalness: 0.6, roughness: 0.3 });
@@ -663,15 +662,16 @@ export class Board3D {
         const r2 = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.03, 10, 40), gold);
         r2.rotation.x = Math.PI / 2; r2.position.y = 0.66; r2.visible = false;
         const star = this.starSprite(), halo = this.haloSprite();
-        star.position.y = halo.position.y = 1.52;
+        star.position.y = halo.position.y = 1.52 + lift;
         star.visible = halo.visible = false;
         const pring = new THREE.Mesh(new THREE.TorusGeometry(0.3, RING_TUBE, 12, 48), ringMat(col));
         pring.rotation.x = Math.PI / 2; pring.visible = false;
         // the head rings (points look "headring"): children of the head, made when first needed
         const hrings = new THREE.Group();
-        grp.children[1].add(hrings);
+        (head ? grp : grp.children[1]).add(hrings);      // an animal head has no head rings (applyLook)
         grp.add(r1, r2, star, halo, pring);
         grp.userData = { piece: ["p", col, i], r1, r2, r1m: ring1, r2m: gold, star, halo, pring, hrings, mat, hop: 0,
+          head: head && head.grp, lift,
           starTex: star.material.map, haloTex: halo.material.map, sign: "star" };
         const p = this.piecePos(g.state, col, i);
         grp.position.copy(p);
@@ -720,15 +720,34 @@ export class Board3D {
     const grp = new THREE.Group();
     const see = opacity < 1 ? { transparent: true, opacity } : {};
     const body = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.05, ...see });
-    for (const geo of this.pawnGeo) {
-      const m = new THREE.Mesh(geo, body);
-      m.castShadow = opacity === 1;
+    const head = this.addPawnMeshes(grp, body, piece, color, (this.animals || [])[piece[1]], see, opacity === 1);
+    grp.add(this.hunterWeapon(piece, see, opacity === 1));
+    grp.userData = { piece, mat: body, head: head && head.grp, lift: head ? head.lift : 0 };
+    return grp;
+  }
+
+  // the pawn's body and head into grp: the classic ball, or the player's animal head (js/animals.js).
+  // Returns null for the ball, else { grp, lift }: the head group (turned to the camera in frame())
+  // and how much higher the number and the rank sign go so the head stays clear.
+  addPawnMeshes(grp, mat, piece, color, animal, see = {}, shadow = true) {
+    const head = animal && animal !== "classic" ? animalHead(animal, color, mat, see) : null;
+    for (const geo of head ? this.pawnGeo.slice(0, 1) : this.pawnGeo) {
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = shadow;
       m.userData.piece = piece;
       grp.add(m);
     }
-    grp.add(this.hunterWeapon(piece, see, opacity === 1));
-    grp.userData = { piece, mat: body };
-    return grp;
+    if (!head) return null;
+    head.position.y = HEAD_Y;
+    head.traverse(m => { if (m.isMesh) { m.castShadow = shadow; m.userData.piece = piece; } });
+    grp.add(head);
+    return { grp: head, lift: Math.max(0, +(head.userData.top - HEAD_R).toFixed(3)) };
+  }
+
+  // the animal (Look.ANIMALS) of the player who has color col
+  animalOfColor(col) {
+    const p = this.game.players.findIndex(q => q.colors.includes(col));
+    return p >= 0 ? (this.animals || [])[p] : null;
   }
 
   // What the hunter carries (HUNTER_WEAPON), pointing along local +x: an arrow (no bow; owner,
@@ -891,12 +910,14 @@ export class Board3D {
     if (sign === "star") u.star.material.color.copy(new THREE.Color(SILVER).lerp(new THREE.Color(marshal ? GOLD_BRIGHT : GOLD), t));
     else u.star.material.color.set("#ffffff");
     u.star.scale.setScalar(SIGN[sign][marshal ? 1 : 0]);
-    u.star.position.y = sign === "crown" ? 1.56 : 1.52;
+    u.star.position.y = (sign === "crown" ? 1.56 : 1.52) + (u.lift || 0);
     u.halo.position.y = u.star.position.y;
     u.halo.visible = marshal;
     // the points ring: up the body to general, then from the foot again to marshal
     const f = marshal ? 0 : general ? (kills - gp) / (mp - gp) : kills / gp;
-    u.pring.visible = POINTS_LOOK === "ring" && f > 0;
+    // an animal head has no ball for head rings: its points show as the ring on the body
+    const look = u.head && POINTS_LOOK === "headring" ? "ring" : POINTS_LOOK;
+    u.pring.visible = look === "ring" && f > 0;
     if (u.pring.visible) {
       // a thin round ring that touches the body all round (not a band): its tube sits on the outline
       const y = RING_Y0 + (RING_Y1 - RING_Y0) * Math.min(1, f), r = +(pawnRadius(y) + RING_TUBE * 0.7).toFixed(3);
@@ -910,7 +931,7 @@ export class Board3D {
     // the head rings: one that climbs the ball from HR_FROM to HR_TO of its height, or as many
     // stacked between them as the share of the way (any progress shows the first one); none for a
     // marshal. Each touches the ball all round.
-    const on = POINTS_LOOK === "headring" && !marshal && f > 0, N = Look.HEAD_RING.STACK_N;
+    const on = look === "headring" && !marshal && f > 0, N = Look.HEAD_RING.STACK_N;
     const at = [];
     if (on && HR_MODE === "stack") for (let k = 0; k < Math.min(N, Math.ceil(f * N - 1e-9)); k++) at.push(HR_FROM + (HR_TO - HR_FROM) * k / (N - 1));
     else if (on) at.push(HR_FROM + (HR_TO - HR_FROM) * Math.min(1, f));
@@ -963,7 +984,7 @@ export class Board3D {
     grp.position.copy(this.xz([cx, cz], TOP + 0.03));
     grp.userData.aim = Math.atan2(cz, -cx);          // waiting: the arrow points to the board centre
     const lab = this.numberSprite("?", COLORS[color]);
-    lab.position.y = 1.18;
+    lab.position.y = 1.18 + grp.userData.lift;
     lab.scale.set(0.4, 0.4, 1);
     lab.userData.piece = ["hn", p];
     grp.add(lab);
@@ -1820,6 +1841,8 @@ export class Board3D {
     if (this.uprightLabels) {
       const az = this.cameraAzimuth();
       for (const l of this.uprightLabels) l.rotation.y = az;
+      // animal heads look at the camera, whichever way their pawn (or hunter) is turned
+      for (const grp of this.pieceGroup.children) if (grp.userData.head) grp.userData.head.rotation.y = az - grp.rotation.y;
     }
     this.stepDice(now, k);
     this.stepShine(now);
