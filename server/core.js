@@ -114,6 +114,8 @@ export function cleanRules(input) {
   for (const n of RULE_BOARDS) {
     const c = Config.forBoard(n, "beginner", "two", 10, rulesFor(out, n));
     if (c.marshal_points <= c.general_points) throw new Error("a marshal needs more points than a general");
+    if (c.diamond_points <= c.marshal_points) throw new Error("a diamond needs more points than a marshal");
+    if (c.crown_points <= c.diamond_points) throw new Error("a crown needs more points than a diamond");
     if (c.tunnel_last_corridor > n - 1) throw new Error(`${n}-color board: tunnels reach corridor ${n - 1} at most`);
     if (c.tunnel_max_skip > n - 2) throw new Error(`${n}-color board: a tunnel skips ${n - 2} corridors at most`);
   }
@@ -253,7 +255,7 @@ export function withEngine(setup, engine) {
 // back; L+1.. still works), y (or 0) the yard. A line per piece moves that piece only (R2 = red 2).
 // R2 p85 gives red 2 rank points 85 (its general / marshal look; owner, 2026-11-09): pushed to points
 // as [color, piece, points]; the piece stays where it is.
-const LETTERS = "RBGYPTNK";
+const LETTERS = "RBGYNKPT";            // as js/debugcmd.js
 // the admin's text as typed on a Persian phone keyboard: Persian and Arabic digits become 0-9, and the
 // invisible direction marks and joiners go (owner, 2026-11-10: "G4 p۳۵" said "no such field")
 export const plainText = t => String(t || "")

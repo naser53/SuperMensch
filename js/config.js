@@ -40,6 +40,8 @@ export class Config {
       ranks: true,              // RANKS: generals and marshals (off by default in the one-color game)
       general_points: 70,       // GENERAL_POINTS: a piece's own capture points to become a general
       marshal_points: 100,      // MARSHAL_POINTS: ... to become a marshal
+      diamond_points: 130,      // DIAMOND_POINTS: look only: a marshal's star becomes a diamond
+      crown_points: 160,        // CROWN_POINTS: look only: ... and the diamond a crown (owner, 2026-12-09)
       general_mult: 2,          // GENERAL_MULT
       marshal_mult: 3,          // MARSHAL_MULT
       general_bounty: 35,       // GENERAL_BOUNTY
@@ -113,6 +115,8 @@ export class Config {
     { group: "Ranks", key: "ranks", kind: "bool", label: "Generals and marshals" },
     { group: "Ranks", key: "general_points", kind: "int", min: 1, max: 1000, label: "Own points to become a general" },
     { group: "Ranks", key: "marshal_points", kind: "int", min: 1, max: 1000, label: "Own points to become a marshal" },
+    { group: "Ranks", key: "diamond_points", kind: "int", min: 1, max: 5000, label: "Own points for a marshal's diamond (look only)" },
+    { group: "Ranks", key: "crown_points", kind: "int", min: 1, max: 5000, label: "Own points for a marshal's crown (look only)" },
     { group: "Ranks", key: "general_mult", kind: "int", min: 1, max: 10, label: "General's multiplier" },
     { group: "Ranks", key: "marshal_mult", kind: "int", min: 1, max: 10, label: "Marshal's multiplier" },
     { group: "Ranks", key: "general_bounty", kind: "int", min: 0, max: 1000, label: "Head bounty of a general" },

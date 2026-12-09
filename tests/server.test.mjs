@@ -424,6 +424,8 @@ test("the admin's game rules: checked, defaults left out, kept with the room", (
   assert.equal(ruleDefaults()[4].color_bonus, 25);
   const bad = [
     { all: { general_points: 100 } },                 // a marshal needs more
+    { all: { diamond_points: 100 } },                 // a diamond needs more than a marshal
+    { all: { crown_points: 130 } },                   // a crown needs more than a diamond
     { all: { walls: "no" } },
     { all: { gate_points: 1.5 } },
     { all: { gate_points: -1 } },
