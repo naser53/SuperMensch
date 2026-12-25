@@ -742,11 +742,12 @@ export class GameRoom extends StoredObject {
     return [...new Set(out)];
   }
 
-  // the game going on, for the room's stats (gameStats); null when it has no move yet or is
-  // finished (a finished game is in the Lobby's results already)
+  // the game going on, for the room's stats (gameStats); null until a person has moved (the
+  // computer's first moves alone are no game yet), or when it is finished (a finished game is in the
+  // Lobby's results already)
   statsNow() {
     const room = this._load();
-    if (!room || room.table.game.over || !room.events.some(e => e.pick !== undefined)) return null;
+    if (!room || room.table.game.over || room.colorsOpen()) return null;
     return room.stats();
   }
 
