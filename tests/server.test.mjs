@@ -1,7 +1,7 @@
 // Server logic tests (server/core.js).   npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Room, OPEN_DAYS, cleanOpenDays, checkSetup, claimSeats, cleanBoard, cleanColors, cleanRings, cleanName, cleanRules, colorsKeep, editSetup, isGameId, newGameId, nextName, parseDebug, pickColors, diceTurns, ruleDefaults, rulesFor, withEngine, newPasskey, cleanPasskey, PasskeyGate, PASSKEY_TRIES, PASSKEY_WAIT_MS } from "../server/core.js";
+import { Room, gameStats, roomStats, checkSetup, claimSeats, cleanBoard, cleanColors, cleanRings, cleanName, cleanRules, colorsKeep, editSetup, isGameId, newGameId, parseDebug, pickColors, diceTurns, ruleDefaults, rulesFor, withEngine, newPasskey, cleanPasskey, PasskeyGate, PASSKEY_TRIES, PASSKEY_WAIT_MS } from "../server/core.js";
 import { ENGINE_LEVELS } from "../js/ai.js";
 import { Table, fingerprint } from "../js/table.js";
 import { mulberry32, TUN } from "../js/engine.js";
@@ -98,11 +98,13 @@ test("the computer's level of a room: beginner by default, kept on edits, change
   assert.equal(new Room(base.engine ? base : checkSetup(base, users), []).ais[0].w, ENGINE_LEVELS.beginner);
 });
 
-test("room passkeys: four digits; after a few wrong ones the room waits", () => {
+test("room passkeys: 4 to 6 digits (random ones: four); after a few wrong ones the room waits", () => {
   for (let k = 0; k < 50; k++) assert.match(newPasskey(), /^\d{4}$/);
   assert.equal(newPasskey(() => 0.0042), "0042");
   assert.equal(cleanPasskey(" 0815 "), "0815");
-  for (const bad of ["815", "08151", "ab12", null, undefined]) assert.equal(cleanPasskey(bad), null);
+  assert.equal(cleanPasskey("081512"), "081512");
+  assert.equal(cleanPasskey("۱۲۳۴۵"), "12345");                  // typed on a Persian phone keyboard
+  for (const bad of ["815", "0815123", "ab12", "12 34", null, undefined]) assert.equal(cleanPasskey(bad), null);
   const gate = new PasskeyGate();
   assert.equal(gate.check("1234", "1234", 0), "ok");
   for (let k = 0; k < PASSKEY_TRIES; k++) assert.equal(gate.check("0000", "1234", 1000), "wrong");
@@ -197,15 +199,6 @@ test("the plain page's view lists the options in words", () => {
   const v = new Room(su, [], mulberry32(1)).view();
   assert.ok(v.pending && v.pending.options.length > 0);
   assert.ok(v.pending.options.every(o => typeof o === "string" && o.length));
-});
-
-test("play again names the next game with a counter", () => {
-  assert.equal(nextName("Family"), "Family (2)");
-  assert.equal(nextName("Family (2)"), "Family (3)");
-  assert.equal(nextName(""), "Game (2)");
-  const long = nextName("x".repeat(24));
-  assert.equal(long.length, 24);
-  assert.ok(long.endsWith(" (2)"));
 });
 
 test("the admin can place the pieces (a test aid): the turn starts again and devices replay it", () => {
@@ -457,8 +450,41 @@ test("each step of a play carries the points of its captures so far (server/fram
   assert.ok(early > 0, "a capture with the first die scores at once");
 });
 
-test("days a room stays on the first page: 0 (always) to 365, else the default", () => {
-  assert.equal(cleanOpenDays(0), 0);
-  assert.equal(cleanOpenDays(30), 30);
-  for (const bad of [-1, 366, 1.5, "7", null, undefined]) assert.equal(cleanOpenDays(bad), OPEN_DAYS);
+test("temporary players: any name from the room's creator, names differ within a room", () => {
+  const su = checkSetup({ mode: "two", colors: 6, seats: [{ name: "  Sara ", colors: [0, 3] }, { ai: true, colors: [1, 4] }, { user: 2, colors: [2, 5] }] }, users);
+  assert.deepEqual(su.players.map(p => [p.name, p.user, !!p.temp, p.isAi]), [["Sara", null, true, false], ["Engine", null, false, true], ["user2", 2, false, false]]);
+  assert.throws(() => checkSetup({ mode: "one", colors: 4, seats: [{ name: "Ali", colors: [0] }, { name: "ali", colors: [1] }] }, users), /same name/);
+  assert.throws(() => checkSetup({ mode: "one", colors: 4, seats: [{ name: "user1", colors: [0] }, { user: 1, colors: [1] }] }, users), /same name/);
+  assert.throws(() => checkSetup({ mode: "one", colors: 4, seats: [{ name: "   ", colors: [0] }, { user: 1, colors: [1] }] }, users), /bad player/);
+  // a temporary user of the room (Lobby.roomUsers) keeps its mark when the admin edits the players
+  const old = { ...checkSetup({ mode: "one", colors: 4, seats: [{ user: 1, colors: [0] }, { ai: true, colors: [1] }] }, users), byUser: true };
+  const { setup } = editSetup(old, [{ user: 1 }, { user: 99 }], [...users, { id: 99, name: "Sara", temp: true }]);
+  assert.deepEqual(setup.players.map(p => [p.name, !!p.temp]), [["user1", false], ["Sara", true]]);
+  assert.equal(setup.byUser, true);
+});
+
+test("room stats: points, tunnel, hits made and taken, generals and marshals, rank in the room", () => {
+  const su = checkSetup({ mode: "two", colors: 6, seats: twoSeats(1, "ai", 2) }, users);
+  const room = new Room(su, [], mulberry32(7));
+  const pick = mulberry32(8);
+  for (let k = 0; k < 20000 && !room.table.game.over; k++) {
+    const d = room.table.game.pending;
+    room.move(room.events.length, { pick: Math.floor(pick() * d.options.length) }, [0, 2]);
+  }
+  const st = gameStats(su, room.events), g = room.table.game;
+  assert.deepEqual(st.map(s => s.points), g.state.scores);
+  assert.deepEqual(st.map(s => s.place), g.players.map((_, p) => g.places.indexOf(p)));
+  // every capture made is a capture taken
+  assert.equal(st.reduce((n, s) => n + s.hits, 0), st.reduce((n, s) => n + s.hit, 0));
+  assert.ok(st.reduce((n, s) => n + s.hits, 0) > 0);
+  assert.deepEqual(room.stats(), st);
+  // the room over two games: sums per name, ranked by points
+  const two = roomStats([st, st.map(s => ({ ...s, points: s.name === "user2" ? 1000 : s.points, place: s.name === "user2" ? 0 : 1 }))]);
+  assert.equal(two[0].name, "user2");
+  assert.equal(two[0].rank, 1);
+  assert.equal(two[0].games, 2);
+  assert.equal(two.find(s => s.name === "user1").hits, 2 * st[0].hits);
+  const tie = roomStats([[{ name: "a", isAi: false, points: 5, place: 0, tunnel: false, hit: 0, hits: 0, generals: 0, marshals: 0 },
+    { name: "b", isAi: false, points: 5, place: 0, tunnel: true, hit: 0, hits: 0, generals: 0, marshals: 0 }]]);
+  assert.deepEqual(tie.map(s => s.rank), [1, 1]);
 });

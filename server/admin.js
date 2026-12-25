@@ -8,6 +8,17 @@ import { cleanBoard, cleanRings, cleanColors, cleanName, cleanPasskey, cleanRule
 export async function adminApi(what, body, { env, lobby, settings, json, fail }) {
   if (what === "check") return json({ ok: true });
   if (what === "rename" && body) return json(await lobby.rename(body.id, body.name));
+  if (what === "adduser" && body) return json(await lobby.addUser(body.name));      // a new permanent user
+  // The data reset (owner, 2026-12-25): "wipe" deletes every room, game and user for good, "hide"
+  // keeps them in the files but shows them nowhere. The wipe needs confirm: "WIPE" (the admin page
+  // asks for it). The settings stay; user1 .. user10 are made again.
+  if (what === "reset" && body) {
+    if (body.mode === "wipe" && body.confirm !== "WIPE") return fail("type WIPE to confirm");
+    const ids = await lobby.reset(body.mode);
+    // wipe: the rooms' own files go; hide: they stay, and their open pages go back to the first page
+    for (const id of ids) await env.ROOM.get(env.ROOM.idFromName(id))[body.mode === "wipe" ? "remove" : "closeAll"]();
+    return json({ ok: true, mode: body.mode, rooms: ids.length });
+  }
   if (what === "games") return json(await lobby.allGames());
   // voice chat: the server-wide switch, and the tick per player; the open rooms hear of it at once
   if (what === "voice" && body) {
@@ -38,10 +49,6 @@ export async function adminApi(what, body, { env, lobby, settings, json, fail })
     if (body.rankrings !== undefined) await lobby.setRankrings(body.rankrings); // "metal" or "ring"
     return json(await settings());
   }
-  if (what === "opendays" && body) {        // days without a move a room stays on the first page (0 = always)
-    await lobby.setOpenDays(body.days);
-    return json(await settings());
-  }
   if (what === "headangle" && body) {       // animal heads: degrees from facing the camera (a test setting)
     await lobby.setHeadAngle(body.deg);
     return json(await settings());
@@ -58,7 +65,7 @@ export async function adminApi(what, body, { env, lobby, settings, json, fail })
   if (what === "edit" && body && isGameId(body.id)) {        // who plays in a room (a test aid)
     const old = await lobby.setupOf(body.id);
     if (!old) return fail("no such game", 404);
-    const { setup, keep } = editSetup(old, body.seats, await lobby.users());
+    const { setup, keep } = editSetup(old, body.seats, await lobby.roomUsers(body.id));
     await env.ROOM.get(env.ROOM.idFromName(body.id)).edit(setup, keep);
     return json(await lobby.setSetup(body.id, setup));
   }
@@ -72,7 +79,7 @@ export async function adminApi(what, body, { env, lobby, settings, json, fail })
   if (what === "passkey" && body && isGameId(body.id)) {     // a room's passkey: four digits, none = a new one
     if (!(await lobby.setupOf(body.id))) return fail("no such game", 404);
     const given = body.passkey === undefined || body.passkey === "" ? newPasskey() : cleanPasskey(body.passkey);
-    if (!given) return fail("passkey: four digits");
+    if (!given) return fail("passkey: 4 to 6 digits");
     await lobby.setPasskey(body.id, given);
     return json(await lobby.allGames());
   }

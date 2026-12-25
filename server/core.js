@@ -10,17 +10,17 @@ import { FrameRecorder, gameView } from "./frames.js";
 
 export const USERS = 10;                 // user1 .. user10 at the first start
 export const NAME_MAX = 24;
-// how many days without a move a game stays on the first page's list (the admin's "openDays";
-// 0 = always; owner, 2026-11-10: was a fixed 24 hours)
-export const OPEN_DAYS = 7, OPEN_DAYS_MAX = 365;
-export const cleanOpenDays = d => (Number.isInteger(d) && d >= 0 && d <= OPEN_DAYS_MAX ? d : OPEN_DAYS);
+// rooms one browser may make (owner, 2026-12-25: anyone makes rooms from the first page)
+export const ROOMS_PER_CREATOR = 30;
 
 const ID_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ";   // no I, L, O: easy to read out loud
 
 // a fresh game id such as K7QX-42 (four letters, two digits)
-// A room's passkey (owner, 2026-11-07): four digits a player types to play in it.
+// A room's passkey (owner, 2026-11-07): digits a player types to play in it. Since 2026-12-25 the
+// room's creator types it, 4 to 6 digits, so it can be told over the phone; never made up by the
+// server except for the admin (no passkey given: four random digits).
 export function newPasskey(rand = cryptoRandom) { return String(Math.floor(rand() * 10000)).padStart(4, "0"); }
-export function cleanPasskey(k) { const s = String(k ?? "").trim(); return /^\d{4}$/.test(s) ? s : null; }
+export function cleanPasskey(k) { const s = plainText(k ?? "").trim(); return /^\d{4,6}$/.test(s) ? s : null; }
 
 // Wrong passkeys: after PASSKEY_TRIES wrong ones within PASSKEY_WAIT_MS a room takes no passkey
 // for PASSKEY_WAIT_MS, so the 10 000 keys cannot be tried one after another.
@@ -135,13 +135,6 @@ export function ruleDefaults() {
   return out;
 }
 
-// the name of the next game of a room ("Play again"): "Test" -> "Test (2)" -> "Test (3)"
-export function nextName(name) {
-  const m = /^(.*) \((\d+)\)$/.exec(name || "");
-  const base = m ? m[1] : name || "Game", n = m ? +m[2] + 1 : 2, tail = ` (${n})`;
-  return base.slice(0, NAME_MAX - tail.length) + tail;
-}
-
 export function cleanName(s) {
   if (typeof s !== "string") return null;
   s = s.replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
@@ -160,6 +153,7 @@ export function editSetup(old, seats, users) {
   const setup = checkSetup({ mode: old.mode, colors: old.colors, level: old.level, corridor: old.corridor, engine: old.engine,
     seats: (seats || []).map((s, i) => ({ ...(s.ai ? { ai: true } : { user: s.user }), colors: seatColors(old.mode, old.colors, i) })) }, users);
   if (old.rules) setup.rules = old.rules;          // the room keeps the rules it was made with
+  if (old.byUser) setup.byUser = true;             // and who made it (no voice chat in a player's room)
   const keep = setup.players.length === old.players.length;
   if (keep && !old.autoRetry) delete setup.autoRetry;   // its moves were made without it
   return { setup, keep };
@@ -229,12 +223,22 @@ export function checkSetup(su, users) {
     }
     // Engine players (owner): "Engine" alone, or "Engine 1", "Engine 2" ... when there are several.
     if (s.ai) return { name: engines > 1 ? `Engine ${++engineNo}` : "Engine", colors: cols, isAi: true, user: null };
+    // a temporary player (owner, 2026-12-25): any name typed by the room's creator; the Lobby makes
+    // the user (Lobby.createRoom) and puts its id in `user`
+    if (s.user === undefined && typeof s.name === "string") {
+      const name = cleanName(s.name);
+      if (!name) throw new Error("bad player");
+      return { name, colors: cols, isAi: false, user: null, temp: true };
+    }
     const u = users.find(x => x.id === s.user);
     if (!u || seen.has(u.id)) throw new Error("bad player");
     seen.add(u.id);
-    return { name: u.name, colors: cols, isAi: false, user: u.id };
+    return { name: u.name, colors: cols, isAi: false, user: u.id, ...(u.temp ? { temp: true } : {}) };
   });
   if (!players.some(p => !p.isAi)) throw new Error("no human player");
+  // the names of one room differ, so a child finds their own
+  const names = players.filter(p => !p.isAi).map(p => p.name.toLowerCase());
+  if (new Set(names).size !== names.length) throw new Error("same name twice");
   // autoRetry: rooms made from v3.2.14 on pass a useless stuck first try by themselves (Config auto_retry)
   return withEngine({ players, mode, colors, level, ...(corridor !== 10 ? { corridor } : {}), ...(mode === "two" ? { autoRetry: true } : {}) }, su.engine);
 }
@@ -245,6 +249,59 @@ export function checkSetup(su, users) {
 export function withEngine(setup, engine) {
   const { engine: _, ...rest } = setup;
   return engine && engine !== "beginner" && Object.keys(ENGINE_LEVELS).includes(engine) ? { ...rest, engine } : rest;
+}
+
+// The numbers of one game for the room's stats (owner, 2026-12-25), per player:
+//   points (the score now or at the end), place (0 = first, null = still playing), tunnel (a piece
+//   of theirs went through a tunnel), hit (times a piece or hunter of theirs was captured), hits
+//   (captures they made), generals and marshals (times a piece or hunter of theirs rose to that rank)
+// Worked out by playing the events again; every move goes through Game._applyPlay.
+export function gameStats(setup, events) {
+  const t = new Table(setup, { autoDice: false }), g = t.game;
+  const out = setup.players.map(p => ({ name: p.name, user: p.user, isAi: !!p.isAi, points: 0, place: null,
+    tunnel: false, hit: 0, hits: 0, generals: 0, marshals: 0 }));
+  const apply = g._applyPlay.bind(g);
+  g._applyPlay = play => {
+    const p = g.turn, st = g.state;
+    const kills = st.kills.map(a => a.slice()), hunt = st.hunters.map(h => (h ? h[3] : null));
+    for (const s of play.steps || []) for (const c of s.captures || []) {
+      out[p].hits++;
+      out[g.ownerOf(c.victim)].hit++;
+    }
+    apply(play);
+    const up = (q, before, after) => {
+      if (before === null || after === null) return;
+      const r0 = g.rank(before), r1 = g.rank(after);
+      if (r0 < 1 && r1 >= 1) out[q].generals++;
+      if (r0 < 2 && r1 >= 2) out[q].marshals++;
+    };
+    g.state.kills.forEach((a, col) => a.forEach((k, i) => up(g.owner[col], kills[col][i], k)));
+    g.state.hunters.forEach((h, q) => up(q, hunt[q], h ? h[3] : null));
+    g.state.pos.forEach((a, col) => a.forEach((r, i) => { if (r === TUN || g.state.tmark[col][i]) out[g.owner[col]].tunnel = true; }));
+  };
+  for (const ev of events) t.apply(ev);
+  g.state.scores.forEach((s, p) => { out[p].points = s; });
+  if (g.over) g.places.forEach((p, k) => { out[p].place = k; });
+  return out;
+}
+
+// A room's stats over all its games (gameStats of each; owner, 2026-12-25), per player name:
+// games, wins, the sums, tunnel in any game, and the rank in the room by points (ties share a rank).
+export function roomStats(games) {
+  const by = new Map();
+  for (const gs of games) for (const s of gs) {
+    const k = s.isAi ? s.name : s.name.toLowerCase();
+    const o = by.get(k) || { name: s.name, isAi: s.isAi, games: 0, wins: 0, points: 0, tunnel: false, hit: 0, hits: 0, generals: 0, marshals: 0 };
+    o.games++;
+    if (s.place === 0) o.wins++;
+    o.points += s.points;
+    o.tunnel = o.tunnel || s.tunnel;
+    for (const f of ["hit", "hits", "generals", "marshals"]) o[f] += s[f];
+    by.set(k, o);
+  }
+  const list = [...by.values()].sort((a, b) => b.points - a.points || b.wins - a.wins);
+  list.forEach((o, i) => { o.rank = i && list[i - 1].points === o.points && list[i - 1].wins === o.wins ? list[i - 1].rank : i + 1; });
+  return list;
 }
 
 // One online game. The setup and the events are all that is stored.
@@ -498,6 +555,12 @@ export class Room {
   }
 
   fingerprint() { return fingerprint(this.table.game); }
+
+  // this game's numbers for the room's stats (gameStats), worked out again only after a change
+  stats() {
+    if (this._statsFor !== this.events.length) { this._stats = gameStats(this.setup, this.events); this._statsFor = this.events.length; }
+    return this._stats;
+  }
 
   // what a plain page shows: whose decision, its options in English, the dice
   view(lang = "en") {

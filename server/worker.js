@@ -8,7 +8,7 @@
 
 import { StoredObject } from "./stored.js";
 import { Config } from "../js/config.js";
-import { OPEN_DAYS, cleanOpenDays, PasskeyGate, Room, USERS, checkSetup, claimSeats, cleanName, cleanRules, isGameId, newGameId, newPasskey, nextName, rulesFor } from "./core.js";
+import { PasskeyGate, ROOMS_PER_CREATOR, Room, USERS, checkSetup, claimSeats, cleanName, cleanPasskey, cleanRules, isGameId, newGameId, newPasskey, roomStats, rulesFor } from "./core.js";
 import { adminApi } from "./admin.js";
 import { cleanId, iceFor, relayReady, sfu, voiceCan, voiceMode, voiceReady, VOICE_MODES } from "./voice.js";
 
@@ -61,7 +61,7 @@ async function api(req, env, url) {
 
   if (parts[0] === "users" && req.method === "GET") return json(await lobby.users());
   // the server-wide settings every game page reads: the admin's piece and board colors (null = default)
-  const settings = async () => ({ colors: await lobby.colors(), board: await lobby.board(), rings: await lobby.rings(), hunter: await lobby.hunter(), headAngle: await lobby.headAngle(), points: await lobby.points(), headring: await lobby.headring(), rankrings: await lobby.rankrings(), openDays: await lobby.openDays(), openDaysDefault: OPEN_DAYS,
+  const settings = async () => ({ colors: await lobby.colors(), board: await lobby.board(), rings: await lobby.rings(), hunter: await lobby.hunter(), headAngle: await lobby.headAngle(), points: await lobby.points(), headring: await lobby.headring(), rankrings: await lobby.rankrings(),
     voice: { on: await lobby.voiceOn(), ready: voiceReady(env), relay: relayReady(env), chosen: await lobby.voiceMode(), mode: voiceMode(env, await lobby.voiceMode()) },
     defaults: Config.PIECE_COLORS, boardDefaults: Config.BOARD_COLORS, ringDefaults: Config.RING_COLORS,
     headringDefault: { mode: Config.HEAD_RING.MODE, from: Math.round(Config.HEAD_RING.FROM * 100), to: Math.round(Config.HEAD_RING.TO * 100) } });
@@ -72,33 +72,56 @@ async function api(req, env, url) {
     if (r) return r;
   }
   if (parts[0] === "games" && parts.length === 1) {
-    if (req.method === "GET") {        // with the seats held right now by a connected device
-      const gs = await lobby.openGames(), animals = await lobby.animals();
+    // every room, with the seats held right now by a connected device of another browser (a name
+    // in play is not offered; token: this browser's, whose own seats stay free for it)
+    if (req.method === "GET") {
+      const token = (url.searchParams.get("token") || "").slice(0, 64) || null;
+      const gs = await lobby.openGames(token), animals = await lobby.animals();
       for (const g of gs) for (const p of g.players) p.animal = animalOf(animals, p);
       await Promise.all(gs.map(async g => {
         const room = env.ROOM.get(env.ROOM.idFromName(g.id));
-        g.held = Object.keys(await room.held()).map(Number);
+        g.held = (await room.heldBy(token)).map(Number);
         g.colorsOpen = await room.colorsOpen();      // the seats may still pick their colors
       }));
       return json(gs);
     }
+    // a new room (owner, 2026-12-25: anyone makes one from the first page): a name, the board, the
+    // players (permanent users, temporary names, the computer) and a passkey of 4 to 6 digits typed
+    // by the creator. The admin's rooms may have no passkey (four random digits) and have voice chat.
     if (req.method === "POST") {
-      const users = await lobby.users();
-      if (!adminOk) return fail("only the admin makes rooms", 403);
       const name = cleanName(body.name);
       if (!name) return fail("the game needs a name");
-      const setup = checkSetup(body.setup, users);
+      const given = body.passkey === undefined || body.passkey === null || body.passkey === "" ? null : cleanPasskey(body.passkey);
+      if (given === null && (!adminOk || (body.passkey !== undefined && body.passkey !== null && body.passkey !== ""))) return fail("passkey: 4 to 6 digits");
+      const token = typeof body.token === "string" ? body.token.slice(0, 64) : "";
+      if (!adminOk && !token) return fail("no device token");
+      const setup = checkSetup(body.setup, await lobby.users());
+      if (!adminOk) setup.byUser = true;            // no voice chat in a player's room (owner, 2026-12-25)
       const rules = rulesFor(await lobby.rules(), setup.colors);    // the admin's game rules, kept with the room
       if (rules) setup.rules = rules;
-      const id = await lobby.addGame(name, setup);
-      const room = env.ROOM.get(env.ROOM.idFromName(id));
-      await room.init(id, name, setup);
-      return json({ id, name });
+      const made = await lobby.createRoom(name, setup, given, adminOk ? null : token);
+      const room = env.ROOM.get(env.ROOM.idFromName(made.id));
+      await room.init(made.id, name, made.setup);
+      return json({ id: made.id, name });
     }
   }
   if (parts[0] === "history" && req.method === "GET") return json(await lobby.history());
   if (parts[0] === "games" && isGameId(parts[1])) {
+    if (!(await lobby.setupOf(parts[1]))) return fail("no such game", 404);    // gone, or hidden by the admin
     const room = env.ROOM.get(env.ROOM.idFromName(parts[1]));
+    // only the admin and the room's creator delete a room (owner, 2026-12-25)
+    if (parts[2] === "delete" && body) {
+      const creator = await lobby.creatorOf(parts[1]);
+      if (!adminOk && !(creator && typeof body.token === "string" && body.token === creator)) return fail("only the admin or the room's maker", 403);
+      await room.remove();
+      await lobby.removeGame(parts[1]);
+      return json({ ok: true });
+    }
+    // the room's stats (owner, 2026-12-25): every finished game and the one going on, per player
+    if (parts[2] === "stats" && req.method === "GET") {
+      const games = await lobby.resultStats(parts[1]), now = await room.statsNow();
+      return json({ games: games.length + (now ? 1 : 0), players: roomStats(now ? [...games, now] : games) });
+    }
     if (parts[2] === "ws") return room.fetch(req);
     if (parts[2] === "voice" && body) return json(await room.voice(body));   // voice chat (server/voice.js)
     if (parts[2] === "animal" && body) {           // a child picks the head of a seat's pawns (look only, kept per user)
@@ -138,20 +161,58 @@ export class Lobby extends StoredObject {
     if (!cols.includes("can_create")) this.sql.exec(`ALTER TABLE users ADD COLUMN can_create INTEGER NOT NULL DEFAULT 0`);
     if (!cols.includes("voice")) this.sql.exec(`ALTER TABLE users ADD COLUMN voice INTEGER NOT NULL DEFAULT 0`);
     if (!cols.includes("animal")) this.sql.exec(`ALTER TABLE users ADD COLUMN animal TEXT`);
+    // rooms by anyone (owner, 2026-12-25): a temporary user belongs to the room (game id) its creator
+    // made it for; hidden: archived by the admin's data reset ("hide but keep")
+    if (!cols.includes("room")) this.sql.exec(`ALTER TABLE users ADD COLUMN room TEXT`);
+    if (!cols.includes("hidden")) this.sql.exec(`ALTER TABLE users ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0`);
     const gcols = this.sql.exec(`PRAGMA table_info(games)`).toArray().map(c => c.name);
     if (!gcols.includes("passkey")) this.sql.exec(`ALTER TABLE games ADD COLUMN passkey TEXT`);
-    if (!this.sql.exec(`SELECT COUNT(*) AS n FROM users`).one().n)
-      for (let i = 1; i <= USERS; i++) this.sql.exec(`INSERT INTO users (id, name) VALUES (?, ?)`, i, `user${i}`);
+    // creator: the device token of the browser that made the room (null: the admin); only it and the
+    // admin may delete the room
+    if (!gcols.includes("creator")) this.sql.exec(`ALTER TABLE games ADD COLUMN creator TEXT`);
+    if (!gcols.includes("hidden")) this.sql.exec(`ALTER TABLE games ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0`);
+    // every finished game of a room (rooms are played again in place): its result and stats (gameStats)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS results (id INTEGER PRIMARY KEY AUTOINCREMENT, game TEXT NOT NULL,
+      at INTEGER, result TEXT, stats TEXT, hidden INTEGER NOT NULL DEFAULT 0)`);
+    this._seed();
   }
 
+  // the permanent users user1 .. user10 when there is none (the first start, or after a data reset)
+  _seed() {
+    if (this.sql.exec(`SELECT COUNT(*) AS n FROM users WHERE room IS NULL AND hidden = 0`).one().n) return;
+    const top = this.sql.exec(`SELECT COALESCE(MAX(id), 0) AS m FROM users`).one().m;
+    for (let i = 1; i <= USERS; i++) {
+      const name = this.sql.exec(`SELECT id FROM users WHERE name = ? AND hidden = 0`, `user${i}`).toArray().length ? `user${top + i}` : `user${i}`;
+      this.sql.exec(`INSERT INTO users (id, name) VALUES (?, ?)`, top + i, name);
+    }
+  }
+
+  // the permanent users (made by the admin); temporary ones belong to a room
   users() {
-    return this.sql.exec(`SELECT id, name, voice, animal FROM users ORDER BY id`).toArray()
+    return this.sql.exec(`SELECT id, name, voice, animal FROM users WHERE room IS NULL AND hidden = 0 ORDER BY id`).toArray()
       .map(u => ({ id: u.id, name: u.name, voice: !!u.voice, animal: Config.ANIMALS.includes(u.animal) ? u.animal : Config.ANIMALS[0] }));
+  }
+
+  // the users a room may seat: the permanent ones and its own temporary ones
+  roomUsers(id) {
+    const temp = this.sql.exec(`SELECT id, name FROM users WHERE room = ? ORDER BY id`, id).toArray().map(u => ({ id: u.id, name: u.name, temp: true }));
+    return [...this.users(), ...temp];
+  }
+
+  // the admin adds a permanent user (owner, 2026-12-25)
+  addUser(name) {
+    name = cleanName(name);
+    if (!name) throw new Error("empty name");
+    if (this.sql.exec(`SELECT id FROM users WHERE name = ? AND room IS NULL AND hidden = 0`, name).toArray().length) throw new Error("name taken");
+    const top = this.sql.exec(`SELECT COALESCE(MAX(id), 0) AS m FROM users`).one().m;
+    this.sql.exec(`INSERT INTO users (id, name) VALUES (?, ?)`, top + 1, name);
+    return this.users();
   }
 
   // each user's pawn head (Config.ANIMALS), by user id; a user who never picked one has the classic ball
   animals() {
-    return Object.fromEntries(this.users().map(u => [u.id, u.animal]));
+    return Object.fromEntries(this.sql.exec(`SELECT id, animal FROM users`).toArray()
+      .map(u => [u.id, Config.ANIMALS.includes(u.animal) ? u.animal : Config.ANIMALS[0]]));
   }
 
   setAnimal(id, animal) {
@@ -162,7 +223,7 @@ export class Lobby extends StoredObject {
 
   // voice chat (owner, 2026-11-04): may this player talk (the admin's tick per player)
   setUserVoice(id, on) {
-    if (!this.sql.exec(`SELECT id FROM users WHERE id = ?`, id | 0).toArray().length) throw new Error("no such user");
+    if (!this.sql.exec(`SELECT id FROM users WHERE id = ? AND room IS NULL`, id | 0).toArray().length) throw new Error("no such user");
     this.sql.exec(`UPDATE users SET voice = ? WHERE id = ?`, on ? 1 : 0, id | 0);
     return this.users();
   }
@@ -192,7 +253,7 @@ export class Lobby extends StoredObject {
 
   // what a room needs to decide who may talk: the switch, the ticked players and the mode
   voiceInfo() {
-    return { on: this.voiceOn(), mode: this.voiceMode(), users: this.sql.exec(`SELECT id FROM users WHERE voice = 1`).toArray().map(u => u.id) };
+    return { on: this.voiceOn(), mode: this.voiceMode(), users: this.sql.exec(`SELECT id FROM users WHERE voice = 1 AND room IS NULL AND hidden = 0`).toArray().map(u => u.id) };
   }
 
 
@@ -266,17 +327,6 @@ export class Lobby extends StoredObject {
     return this.points();
   }
 
-  // days without a move a room stays on the first page (cleanOpenDays; 0 = always)
-  openDays() {
-    const r = this.sql.exec(`SELECT v FROM settings WHERE k = 'openDays'`).toArray();
-    return cleanOpenDays(r.length ? JSON.parse(r[0].v) : null);
-  }
-
-  setOpenDays(d) {
-    this.sql.exec(`INSERT OR REPLACE INTO settings (k, v) VALUES ('openDays', ?)`, JSON.stringify(cleanOpenDays(d)));
-    return this.openDays();
-  }
-
   // how far animal heads turn from facing the camera, in degrees (Config.HEAD_ANGLES; a test setting)
   headAngle() {
     const r = this.sql.exec(`SELECT v FROM settings WHERE k = 'headangle'`).toArray();
@@ -315,20 +365,36 @@ export class Lobby extends StoredObject {
   rename(id, name) {
     name = cleanName(name);
     if (!name) throw new Error("empty name");
-    if (!this.sql.exec(`SELECT id FROM users WHERE id = ?`, id | 0).toArray().length) throw new Error("no such user");
-    if (this.sql.exec(`SELECT id FROM users WHERE name = ? AND id != ?`, name, id | 0).toArray().length) throw new Error("name taken");
+    if (!this.sql.exec(`SELECT id FROM users WHERE id = ? AND room IS NULL AND hidden = 0`, id | 0).toArray().length) throw new Error("no such user");
+    if (this.sql.exec(`SELECT id FROM users WHERE name = ? AND id != ? AND room IS NULL AND hidden = 0`, name, id | 0).toArray().length) throw new Error("name taken");
     this.sql.exec(`UPDATE users SET name = ? WHERE id = ?`, name, id | 0);
     return this.users();
   }
 
-  // passkey: the room's four digits ("Play again" keeps the old room's); none: a new one
-  addGame(name, setup, passkey = null) {
+  // A new room (owner, 2026-12-25: anyone makes one): its temporary players become users of the room
+  // (their ids go into the setup). passkey: typed by the creator (none: four random digits, the admin);
+  // creator: the device token of the browser that made it (null: the admin). Returns { id, setup }.
+  createRoom(name, setup, passkey = null, creator = null) {
     let id;
     do id = newGameId(); while (this.sql.exec(`SELECT id FROM games WHERE id = ?`, id).toArray().length);
+    if (creator && this.sql.exec(`SELECT COUNT(*) AS n FROM games WHERE creator = ? AND hidden = 0`, creator).one().n >= ROOMS_PER_CREATOR)
+      throw new Error("too many rooms");
+    setup = { ...setup, players: setup.players.map(p => {
+      if (!p.temp || p.user !== null) return p;
+      const top = this.sql.exec(`SELECT COALESCE(MAX(id), 0) AS m FROM users`).one().m;
+      this.sql.exec(`INSERT INTO users (id, name, room) VALUES (?, ?, ?)`, top + 1, p.name, id);
+      return { ...p, user: top + 1 };
+    }) };
     const now = Date.now();
-    this.sql.exec(`INSERT INTO games (id, name, created, updated, status, setup, passkey) VALUES (?, ?, ?, ?, 'open', ?, ?)`,
-      id, name, now, now, JSON.stringify(setup), passkey || newPasskey());
-    return id;
+    this.sql.exec(`INSERT INTO games (id, name, created, updated, status, setup, passkey, creator) VALUES (?, ?, ?, ?, 'open', ?, ?, ?)`,
+      id, name, now, now, JSON.stringify(setup), passkey || newPasskey(), creator);
+    return { id, setup };
+  }
+
+  // the browser that made a room (null: the admin, or no such room)
+  creatorOf(id) {
+    const r = this.sql.exec(`SELECT creator FROM games WHERE id = ? AND hidden = 0`, id).toArray();
+    return r.length ? r[0].creator : null;
   }
 
   // a room's passkey; a room made before passkeys gets one now (the admin page shows it)
@@ -350,25 +416,28 @@ export class Lobby extends StoredObject {
       Date.now(), over ? "over" : "open", result ? JSON.stringify(result) : null, id);
   }
 
-  openGames() {
-    const days = this.openDays(), since = days ? Date.now() - days * 86400e3 : 0;
-    return this.sql.exec(`SELECT id, name, created, updated, setup FROM games WHERE status = 'open' AND updated > ?
-      ORDER BY updated DESC`, since).toArray().map(r => {
-      const su = JSON.parse(r.setup);
+  // Every room for the first page (owner, 2026-12-25: rooms stay open after a game and are never
+  // hidden; only the admin's "hide but keep" takes them away). mine: made by the browser with this token.
+  openGames(token = null) {
+    return this.sql.exec(`SELECT id, name, created, updated, status, setup, result, creator FROM games WHERE hidden = 0
+      ORDER BY updated DESC`).toArray().map(r => {
+      const su = JSON.parse(r.setup), res = r.status === "over" && r.result ? JSON.parse(r.result) : null;
       return { id: r.id, name: r.name, created: r.created, updated: r.updated, mode: su.mode, colors: su.colors, corridor: su.corridor || 10,
-        players: su.players.map(p => ({ name: p.name, isAi: p.isAi, user: p.user, colors: p.colors, picked: !!p.picked })) };
+        over: r.status === "over", winner: res && res.places && res.places.length ? res.names[res.places[0]] : null,
+        mine: !!token && r.creator === token, byUser: !!su.byUser,
+        players: su.players.map(p => ({ name: p.name, isAi: p.isAi, user: p.user, colors: p.colors, picked: !!p.picked, ...(p.temp ? { temp: true } : {}) })) };
     });
   }
 
   // for the admin page only (with the passkeys; the open rooms' list for the players has none)
   allGames() {
     for (const r of this.sql.exec(`SELECT id FROM games WHERE passkey IS NULL`).toArray()) this.setPasskey(r.id, newPasskey());
-    return this.sql.exec(`SELECT id, name, created, updated, status, setup, result, passkey FROM games ORDER BY updated DESC`).toArray()
-      .map(g => ({ ...g, setup: JSON.parse(g.setup), result: g.result ? JSON.parse(g.result) : null }));   // result: a finished game's places
+    return this.sql.exec(`SELECT id, name, created, updated, status, setup, result, passkey, creator FROM games WHERE hidden = 0 ORDER BY updated DESC`).toArray()
+      .map(({ creator, ...g }) => ({ ...g, byUser: !!creator, setup: JSON.parse(g.setup), result: g.result ? JSON.parse(g.result) : null }));   // result: a finished game's places
   }
 
   setupOf(id) {
-    const r = this.sql.exec(`SELECT setup FROM games WHERE id = ?`, id).toArray();
+    const r = this.sql.exec(`SELECT setup FROM games WHERE id = ? AND hidden = 0`, id).toArray();
     return r.length ? JSON.parse(r[0].setup) : null;
   }
 
@@ -388,19 +457,52 @@ export class Lobby extends StoredObject {
     return this.allGames();
   }
 
+  // a room is deleted: with its temporary users and its finished games
   removeGame(id) {
     this.sql.exec(`DELETE FROM games WHERE id = ?`, id);
+    this.sql.exec(`DELETE FROM users WHERE room = ?`, id);
+    this.sql.exec(`DELETE FROM results WHERE game = ?`, id);
     return this.allGames();
+  }
+
+  // a finished game of a room: its result and stats (Room.result, gameStats); returns the row id
+  addResult(id, result, stats) {
+    this.sql.exec(`INSERT INTO results (game, at, result, stats) VALUES (?, ?, ?, ?)`, id, Date.now(), JSON.stringify(result), JSON.stringify(stats));
+    return this.sql.exec(`SELECT last_insert_rowid() AS n`).one().n;
+  }
+
+  // the admin went back in a finished game (debug): it is not finished any more
+  dropResult(row) { this.sql.exec(`DELETE FROM results WHERE id = ?`, row | 0); }
+
+  // the stats of a room's finished games, oldest first (each a gameStats list)
+  resultStats(id) {
+    return this.sql.exec(`SELECT stats FROM results WHERE game = ? AND hidden = 0 ORDER BY id`, id).toArray().map(r => JSON.parse(r.stats));
+  }
+
+  // The admin's data reset (owner, 2026-12-25), before the rooms by anyone:
+  //   "wipe"  every room, finished game and user is gone for good (the rooms' own files too: the
+  //           caller removes them with the ids returned, every room there was); user1 .. user10 are made again
+  //   "hide"  everything stays in the files but is shown nowhere: rooms, finished games and users
+  //           are marked hidden; new user1 .. user10 are made for the game to go on
+  // The admin's settings (colors, rules, voice switch ...) stay in both. Returns the rooms' ids.
+  reset(mode) {
+    if (!["wipe", "hide"].includes(mode)) throw new Error("bad reset mode");
+    const ids = this.sql.exec(`SELECT id FROM games`).toArray().map(r => r.id);
+    if (mode === "wipe") for (const t of ["games", "results", "users"]) this.sql.exec(`DELETE FROM ${t}`);
+    else for (const t of ["games", "results", "users"]) this.sql.exec(`UPDATE ${t} SET hidden = 1`);
+    this._seed();
+    return ids;
   }
 
   // the whole lobby, for a copy to another server (admin export / import)
   dump() {
     const t = name => this.sql.exec(`SELECT * FROM ${name}`).toArray();
-    return { users: t("users"), games: t("games"), settings: t("settings") };
+    return { users: t("users"), games: t("games"), settings: t("settings"), results: t("results") };
   }
 
   restore(d) {
-    for (const name of ["users", "games", "settings"]) {
+    for (const name of ["users", "games", "settings", "results"]) {
+      if (name === "results" && !Array.isArray(d.results)) continue;    // a copy from before results
       const cols = this.sql.exec(`PRAGMA table_info(${name})`).toArray().map(c => c.name);
       this.sql.exec(`DELETE FROM ${name}`);
       for (const row of Array.isArray(d[name]) ? d[name] : []) {
@@ -410,9 +512,10 @@ export class Lobby extends StoredObject {
     }
   }
 
+  // the finished games of every room, newest first
   history() {
-    return this.sql.exec(`SELECT id, name, created, updated, result FROM games WHERE status = 'over'
-      ORDER BY updated DESC LIMIT 200`).toArray().map(r => ({ ...r, result: JSON.parse(r.result) }));
+    return this.sql.exec(`SELECT g.id, g.name, g.created, r.at AS updated, r.result FROM results r JOIN games g ON g.id = r.game
+      WHERE r.hidden = 0 AND g.hidden = 0 ORDER BY r.id DESC LIMIT 200`).toArray().map(r => ({ ...r, result: JSON.parse(r.result) }));
   }
 }
 
@@ -463,6 +566,7 @@ export class GameRoom extends StoredObject {
     if (!room) throw new Error("no such game");
     const events = keep ? room.events.slice() : [];
     if (!keep) this.sql.exec(`DELETE FROM events`);
+    if (!keep) this.sql.exec(`DELETE FROM meta WHERE k = 'recorded'`);   // a finished game stays in the results
     this.sql.exec(`UPDATE meta SET v = ? WHERE k = 'setup'`, JSON.stringify(setup));
     this.room = new Room(setup, events);
     this._save(keep ? events.length : 0);
@@ -548,6 +652,11 @@ export class GameRoom extends StoredObject {
     this._all({ t: "recolor" });
   }
 
+  // the admin hid every room (data reset "hide but keep"): the devices go back to the first page
+  closeAll() {
+    for (const ws of this.ctx.getWebSockets()) { try { ws.close(4000, "game deleted"); } catch { /* closed */ } }
+  }
+
   // the admin deletes the game: close the devices' connections and forget everything
   async remove() {
     for (const ws of this.ctx.getWebSockets()) { try { ws.close(4000, "game deleted"); } catch { /* closed */ } }
@@ -622,6 +731,24 @@ export class GameRoom extends StoredObject {
   }
 
   held() { return this._seats(); }
+
+  // the seats held by a connected device of another browser than the one with this token
+  heldBy(token) {
+    const out = [];
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment() || {};
+      if (!token || a.token !== token) out.push(...(a.seats || []));
+    }
+    return [...new Set(out)];
+  }
+
+  // the game going on, for the room's stats (gameStats); null when it has no move yet or is
+  // finished (a finished game is in the Lobby's results already)
+  statsNow() {
+    const room = this._load();
+    if (!room || room.table.game.over || !room.events.some(e => e.pick !== undefined)) return null;
+    return room.stats();
+  }
 
   // the user who plays a seat (null for a computer or no such seat)
   seatUser(seat) {
@@ -752,29 +879,30 @@ export class GameRoom extends StoredObject {
     }
   }
 
-  // "Play again" (owner, 2026-11-02): a device that plays in this finished game makes the next
-  // room once, with the same players, colors and settings; every device is sent there
+  // "Play again" (owner, 2026-11-02; in the same room since 2026-12-25: rooms are reusable): a
+  // device that plays in this finished game starts the next one here, with the same players, colors,
+  // name and passkey, and today's rules of the admin. The finished game stays in the Lobby's results
+  // (stored when it ended, _report). Every device loads the room again.
   async again(ws) {
     const room = this._load(), a = ws.deserializeAttachment() || {};
     if (!room.table.game.over || !(a.seats || []).length) {
       this._send(ws, { t: "refused", reason: "not over", seq: room.events.length });
       return;
     }
-    this._againP = this._againP || (async () => {
-      let next = this._meta("next");
-      if (next) return next;
-      const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName("lobby"));
-      const name = nextName(this._meta("name")), setup = JSON.parse(JSON.stringify(room.setup));
-      const rules = rulesFor(await lobby.rules(), setup.colors);    // the next game: the admin's rules of now
-      if (rules) setup.rules = rules; else delete setup.rules;
-      if (setup.mode === "two") setup.autoRetry = true;            // a new game: today's stuck help
-      next = await lobby.addGame(name, setup, await lobby.passkeyOf(this._meta("id")));   // the same passkey
-      await this.env.ROOM.get(this.env.ROOM.idFromName(next)).init(next, name, setup);
-      this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('next', ?)`, JSON.stringify(next));
-      return next;
-    })();
-    try { this._all({ t: "again", id: await this._againP }); }
-    catch (e) { this._againP = null; this._send(ws, { t: "refused", reason: String(e.message || e), seq: room.events.length }); }
+    const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName("lobby"));
+    await this._report();                                        // the result is kept (once)
+    const setup = JSON.parse(JSON.stringify(room.setup));
+    const rules = rulesFor(await lobby.rules(), setup.colors);    // the next game: the admin's rules of now
+    if (rules) setup.rules = rules; else delete setup.rules;
+    if (setup.mode === "two") setup.autoRetry = true;            // a new game: today's stuck help
+    this.sql.exec(`DELETE FROM events`);
+    this.sql.exec(`DELETE FROM meta WHERE k = 'recorded'`);
+    this.sql.exec(`UPDATE meta SET v = ? WHERE k = 'setup'`, JSON.stringify(setup));
+    this.room = new Room(setup, [], room.table.game.rng);
+    this._save(0);
+    await lobby.setSetup(this._meta("id"), setup);
+    await this._report();
+    this._all({ t: "again", id: this._meta("id") });
   }
 
   async webSocketClose(ws) {
@@ -799,10 +927,12 @@ export class GameRoom extends StoredObject {
   _debugAll() { for (const ws of this.ctx.getWebSockets()) this._send(ws, { t: "debug", by: this._debugBy(ws) }); }
 
   // ------------------------------------------------------------ voice chat (server/voice.js)
+  // a room a player made has no voice chat (owner, 2026-12-25: voice stays the admin's, for the
+  // permanent users the admin ticks)
   async _voiceInfo() {
     const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName("lobby"));
-    const vi = await lobby.voiceInfo();
-    return { on: vi.on && voiceReady(this.env), users: vi.users, mode: voiceMode(this.env, vi.mode) };
+    const vi = await lobby.voiceInfo(), room = this._load();
+    return { on: vi.on && voiceReady(this.env) && !(room && room.setup.byUser), users: vi.users, mode: voiceMode(this.env, vi.mode) };
   }
 
   // the open microphones: whose they are (seats), and where the others pull them from
@@ -895,10 +1025,20 @@ export class GameRoom extends StoredObject {
     throw new Error("voice: unknown request");
   }
 
+  // tell the Lobby how the game stands; a finished game's result and stats are kept once (meta
+  // "recorded" = the row in the Lobby's results), and dropped if the admin goes back before the end
   async _report() {
-    if (!this._meta("id")) return;
+    const id = this._meta("id");
+    if (!id) return;
     const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName("lobby"));
-    const over = this.room.table.game.over;
-    await lobby.touch(this._meta("id"), over, over ? this.room.result() : null);
+    const over = this.room.table.game.over, row = this._meta("recorded");
+    await lobby.touch(id, over, over ? this.room.result() : null);
+    if (over && row === null) {
+      const n = await lobby.addResult(id, this.room.result(), this.room.stats());
+      this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('recorded', ?)`, JSON.stringify(n));
+    } else if (!over && row !== null) {
+      await lobby.dropResult(row);
+      this.sql.exec(`DELETE FROM meta WHERE k = 'recorded'`);
+    }
   }
 }

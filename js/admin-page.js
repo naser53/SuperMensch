@@ -123,7 +123,6 @@ async function loadColors(d) {
   $("#headAngle").value = String(d.headAngle ?? 0);
   showPoints(d);
   showVoice(d);
-  $("#openDays").value = Number.isInteger(d.openDays) ? d.openDays : (d.openDaysDefault ?? 7);
   $("#colors").innerHTML = d.defaults.map((def, i) => picker("col", i, COLOR_NAMES[lang][i] || T("color_n", { n: N(i + 1) }), d.colors[i], def)).join("");
   $("#ringColors").innerHTML = (d.ringDefaults || []).map((def, i) => picker("rng", i, COLOR_NAMES[lang][i] || T("color_n", { n: N(i + 1) }), (d.rings || [])[i], def)).join("");
   $("#boardColors").innerHTML = (d.boardDefaults || []).map((def, i) => picker("brd", i, T(BOARD_NAMES[i]), (d.board || [])[i], def)).join("");
@@ -154,10 +153,6 @@ $("#colorsBtn").onclick = async () => {
   catch (e) { show("#colorsMsg", e.message, true); }
 };
 const showHunter = d => { const x = document.querySelector(`[name=hunter][value=${d.hunter === "sword" ? "sword" : "arrow"}]`); x.checked = true; };
-$("#openDaysBtn").onclick = async () => {
-  try { const d = await api("admin/opendays", { days: Math.round(+$("#openDays").value) }); $("#openDays").value = d.openDays; show("#openDaysMsg", T("saved_dot")); }
-  catch (e) { show("#openDaysMsg", e.message, true); }
-};
 $("#headAngleBtn").onclick = async () => {
   try { const d = await api("admin/headangle", { deg: +$("#headAngle").value }); $("#headAngle").value = String(d.headAngle); show("#headAngleMsg", T("saved_dot")); }
   catch (e) { show("#headAngleMsg", e.message, true); }
@@ -291,9 +286,9 @@ async function loadRooms(list) {
       (w !== null && w !== undefined ? ` ${E("winner", { p: playerName(w) })}` : "");
   };
   $("#rooms").innerHTML = (gs.length ? gs.map(g => `<div class="row"><b>${esc(g.name)}</b>
-    <code>${g.id}</code> <span class="muted">${g.setup.corridor ? E("n_fields", { n: N(g.setup.corridor) }) + " · " : ""}${state(g)} · ${esc(dateText(g.updated))}</span>
+    <code>${g.id}</code> ${g.byUser ? `<span class="muted" title="${E("by_player_tip")}">👤 ${E("by_player")}</span>` : ""} <span class="muted">${g.setup.corridor ? E("n_fields", { n: N(g.setup.corridor) }) + " · " : ""}${state(g)} · ${esc(dateText(g.updated))}</span>
     ${engineSel(g)}
-    <span title="${E("passkey_tip")}">${E("passkey_lbl")} <input data-pk="${g.id}" value="${esc(g.passkey || "")}" size="4" maxlength="4" inputmode="numeric"> <button data-pks="${g.id}">${E("passkey_save")}</button></span>
+    <span title="${E("passkey_tip")}">${E("passkey_lbl")} <input data-pk="${g.id}" value="${esc(g.passkey || "")}" size="6" maxlength="6" inputmode="numeric"> <button data-pks="${g.id}">${E("passkey_save")}</button></span>
     <button data-edit="${g.id}">${E("edit_players")}</button> <button data-dbg="${g.id}">${E("debug")}</button> <button data-del="${g.id}">${E("delete")}</button></div>
     <div id="edit-${g.id}"></div>`).join("") : `<div class="muted">${E("no_rooms")}</div>`) + `<div id="delMsg"></div>`;
   document.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editRoom(gs.find(g => g.id === b.dataset.edit)));
@@ -319,7 +314,8 @@ async function loadRooms(list) {
 function editRoom(g) {
   const box = $("#edit-" + g.id), su = g.setup, max = su.mode === "two" ? su.colors / 2 : su.colors;
   let seats = su.players.map(p => (p.isAi ? "ai" : String(p.user)));
-  const opts = sel => users.map(u => `<option value="${u.id}" ${String(u.id) === sel ? "selected" : ""}>${esc(u.name)}</option>`).join("") +
+  const temps = su.players.filter(p => p.temp).map(p => ({ id: p.user, name: p.name }));   // the room's own players
+  const opts = sel => [...users, ...temps].map(u => `<option value="${u.id}" ${String(u.id) === sel ? "selected" : ""}>${esc(u.name)}</option>`).join("") +
     `<option value="ai" ${sel === "ai" ? "selected" : ""}>${E("engine")}</option>`;
   const draw = () => {
     const full = seats.length >= max;
@@ -413,6 +409,31 @@ async function debugRoom(g, note = null, keep = "") {
   const pre = box.querySelector("[data-dt]");
   pre.scrollTop = pre.scrollHeight;
 }
+
+// a new permanent player (owner, 2026-12-25)
+$("#addUserBtn").onclick = async () => {
+  try { await api("admin/adduser", { name: $("#newUser").value }); $("#newUser").value = ""; await loadUsers(); seatRows(); show("#addUserMsg", T("saved")); }
+  catch (e) { show("#addUserMsg", e.message, true); }
+};
+
+// the data reset (owner, 2026-12-25): hide but keep, or wipe from the root (typed WIPE, then a second press)
+const resetMode = () => document.querySelector("[name=resetMode]:checked").value;
+document.querySelectorAll("[name=resetMode]").forEach(x => x.onchange = () => {
+  $("#wipeRow").style.display = resetMode() === "wipe" ? "" : "none";
+  delete $("#resetBtn").dataset.sure; $("#resetBtn").textContent = T("reset_btn");
+});
+$("#resetBtn").onclick = async () => {
+  const b = $("#resetBtn"), mode = resetMode();
+  if (mode === "wipe" && $("#wipeText").value.trim() !== "WIPE") { show("#resetMsg", T("reset_type"), true); return; }
+  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T(mode === "wipe" ? "reset_sure_wipe" : "reset_sure_hide"); return; }
+  delete b.dataset.sure; b.textContent = T("reset_btn");
+  try {
+    const r = await api("admin/reset", { mode, confirm: $("#wipeText").value.trim() });
+    $("#wipeText").value = "";
+    show("#resetMsg", T(mode === "wipe" ? "reset_done_wipe" : "reset_done_hide", { n: N(r.rooms) }));
+    await loadUsers(); seatRows(); await loadRooms();
+  } catch (e) { show("#resetMsg", e.message, true); }
+};
 
 async function open() {
   key = $("#adminKey").value;
