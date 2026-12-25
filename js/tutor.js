@@ -60,6 +60,8 @@ const FIRST = [
   ["first_colors", ".mini-board"], ["first_new", ".make .mk-seat"], ["first_passkey", '.make [data-mk="passkey"]'],
   ["first_rooms", "#roomlist .room-name"], ["first_search", "#rsearch"],
 ];
+// the practice scenes (#154), in the order of SCENES in server/practice.js
+const SCENES = ["out", "split", "hit", "pair", "wall", "castle", "general", "tunnel", "hunter"];
 const CARDS = ["wall", "castle", "tunnel", "ranks", "hunter", "card", "double", "gift_six", "capture"];
 // an opponent's lesson stays away once its own lesson is understood
 const OWN_OF = { opp_wall: "wall_own", opp_castle: "castle_own", opp_tunnel: "tunnel", opp_rank: "general", opp_hunter: "hunter" };
@@ -155,6 +157,7 @@ export class Tutor {
 
   // every 40 ms from App.tick: keep the bubble on its anchor; now and then look for a lesson
   tick() {
+    if (this.app.practice) { this.practiceTick(); return; }     // a practice scene has no moment lessons
     this.place();
     const now = performance.now();
     if (now - this.lastCheck < CHECK_MS) return;
@@ -313,7 +316,7 @@ export class Tutor {
   // states, entries: the steps that are being animated, end: when they have landed.
   afterMove(dec, opt, before, entries, end) {
     const g = this.app.game;
-    if (!g || !dec || this.store.off) return;
+    if (!g || !dec || this.store.off || this.app.practice) return;
     const after = g.state, now = performance.now();
     const queue = (key, anchor, opp = false) => this.queue.push({ key, anchor, at: Math.max(now, end) + 150, opp, auto: opp ? OPP_MS : 0 });
     // the player's own move built what the guide suggested: a short «well done» instead of the lesson
@@ -360,7 +363,7 @@ export class Tutor {
   // A piece the player tapped cannot move (App.forbidMove): say why when the guide knows it.
   onForbid(pc, dice) {
     const g = this.app.game, dec = g && g.pending;
-    if (!dec || !pc || pc[0] !== "p" || this.bubble || this.store.off || !this.mine(dec.player)) return;
+    if (!dec || !pc || pc[0] !== "p" || this.bubble || this.store.off || this.app.practice || !this.mine(dec.player)) return;
     const p = dec.player, st = g.state, cols = g.players[p].colors, r = st.pos[pc[1]][pc[2]];
     const anchor = { board: { piece: [pc[1], pc[2]] } };
     // a 6 must be played first by the piece on its gate (handoff 8: «six first»)
@@ -499,6 +502,10 @@ export class Tutor {
     else if (act === "reset_yes") { this.store = { seen: {}, off: false, intro: false }; this.save(); this.snooze = {}; this.cache = null; this.turnShown = null; this.openList(); }
     else if (act === "reset_no") this.openList();
     else if (act === "on") { this.store.off = false; this.save(); this.openList(); }
+    else if (act === "scene") this.openPractice(+b.dataset.k);
+    else if (act === "pr_close") this.leavePractice();
+    else if (act === "pr_again") this.app.practiceScene(this.app.practice.scene);
+    else if (act === "pr_next") this.app.practiceScene(this.app.practice.scene + 1);
     else if (act === "intro_next") this.introStep(1);
     else if (act === "intro_skip") this.closeIntro();
     if (g && act !== "show") this.app.render();
@@ -690,8 +697,10 @@ export class Tutor {
     el.innerHTML = `<div class="tu-card tu-list">` +
       `<div class="tu-head"><h3>${esc(this.text("lessons"))}</h3><button class="btn" data-tu="list_close">${esc(this.text("close"))}</button></div>` +
       (this.store.off ? `<p class="tu-off">${esc(this.text("guide_off"))} <button class="btn primary" data-tu="on">${esc(this.text("guide_on"))}</button></p>` : "") +
+      (g && g.mode === "one" ? "" : `<h3 class="tu-sub">${esc(this.text("practice"))}</h3><p class="muted small">${esc(this.text("practice_hint"))}</p>` +
+        `<div class="tu-scenes">${SCENES.map((k, i) => `<button class="btn" data-tu="scene" data-k="${i}">${num(this.lang, i + 1)}. ${esc(this.text("p_" + k))}</button>`).join("")}</div>`) +
       (seen.length ? `<h3 class="tu-sub">${esc(this.text("understood"))}</h3>${byGroup(seen)}` : "") +
-      `<h3 class="tu-sub">${esc(this.text("not_yet"))}</h3>${byGroup(notYet)}` +
+      (notYet.length ? `<h3 class="tu-sub">${esc(this.text("not_yet"))}</h3>${byGroup(notYet)}` : "") +
       `<div class="tu-btns">` + (asking
         ? `<span>${esc(this.text("reset_ask"))}</span><button class="btn primary" data-tu="reset_yes">${esc(this.text("yes"))}</button><button class="btn" data-tu="reset_no">${esc(this.text("no"))}</button>`
         : `<button class="btn" data-tu="reset">${esc(this.text("reset"))}</button>`) + "</div></div>";
@@ -718,12 +727,76 @@ export class Tutor {
     this.card = el;
   }
 
+  // ------------------------------------------------------------ practice scenes (#154)
+  // A scene opens over the page in a frame of its own (?practice=<n>), so a game that is going on
+  // stays as it is behind it. Inside the frame the game page runs the scene (App.startPractice) with
+  // a bar that says what to do, and a card at the end.
+  openPractice(k) {
+    if (this.frame) return;
+    const el = document.createElement("iframe");
+    el.className = "tu-frame";
+    el.title = this.text("practice");
+    el.src = `${location.pathname}?practice=${k + 1}`;
+    this.root.appendChild(el);
+    this.frame = el;
+    this.onFrame = e => { if (e.origin === location.origin && e.source === el.contentWindow && e.data === "practice-close") this.closePractice(); };
+    addEventListener("message", this.onFrame);
+  }
+
+  closePractice() {
+    if (!this.frame) return;
+    removeEventListener("message", this.onFrame);
+    this.frame.remove();
+    this.frame = null;
+  }
+
+  // inside the frame: back to the page under it (opened on its own: the first page)
+  leavePractice() {
+    if (parent !== window) parent.postMessage("practice-close", location.origin);
+    else location.href = location.pathname;
+  }
+
+  practiceBar(error = false) {
+    const pr = this.app.practice;
+    if (!this.prBar) { this.prBar = document.createElement("div"); this.root.appendChild(this.prBar); }
+    this.prBar.className = "tu-prbar" + (error ? " err" : "");
+    this.prBar.dir = this.rtl ? "rtl" : "ltr";
+    const key = pr.key || SCENES[pr.scene];
+    this.prBar.innerHTML = `<div><b>${num(this.lang, pr.scene + 1)}. ${esc(this.text("p_" + key))}</b><p>${esc(this.text(error ? "practice_error" : "q_" + key))}</p></div>` +
+      `<div class="tu-btns"><button class="btn small" data-tu="pr_again">${esc(this.text("pr_again"))}</button>` +
+      `<button class="btn small" data-tu="pr_close">${esc(this.text("close"))}</button></div>`;
+    document.body.style.setProperty("--pr-bar", `${this.prBar.offsetHeight}px`);      // the board's hints come under it
+    if (pr.status === "go" && this.prEnd) { this.prEnd.remove(); this.prEnd = null; }
+  }
+
+  practiceError() { this.practiceBar(true); }
+
+  // the scene is over and its last move has landed: the card with «again» and «next»
+  practiceTick() {
+    const app = this.app, pr = app.practice;
+    if (!this.prBar) this.practiceBar();
+    if (pr.status === "go" || pr.shown || !app.game || app.online.queue.length || app.busy()) { pr.idle = 0; return; }
+    if (!pr.idle) { pr.idle = performance.now(); return; }
+    if (performance.now() - pr.idle < 900) return;               // the points over the piece first
+    pr.shown = true;
+    const ok = pr.status === "done", more = ok && pr.scene + 1 < (pr.scenes || SCENES.length);
+    const el = document.createElement("div");
+    el.className = "tu-prend" + (ok ? " ok" : "");
+    el.dir = this.rtl ? "rtl" : "ltr";
+    el.innerHTML = `<p>${ok ? "✓ " : ""}${esc(this.text(ok ? "pr_done" : "pr_fail"))}</p><div class="tu-btns">` +
+      `<button class="btn${ok ? "" : " primary"}" data-tu="pr_again">${esc(this.text("pr_again"))}</button>` +
+      (more ? `<button class="btn primary" data-tu="pr_next">${esc(this.text("pr_next"))}</button>` : "") +
+      `<button class="btn${ok && !more ? " primary" : ""}" data-tu="pr_close">${esc(this.text("close"))}</button></div>`;
+    this.root.appendChild(el);
+    this.prEnd = el;
+  }
+
   // ------------------------------------------------------------ the short intro (#152)
   // Five cards the first time this device opens a game (the one-color game: the first card and
   // «every 6 throws again»). Reset in the lesson list brings it back.
   maybeIntro() {
     const g = this.app.game;
-    if (!g || this.store.intro || this.store.off || this.intro) return;
+    if (!g || this.store.intro || this.store.off || this.intro || this.app.practice) return;
     this.introCards = g.mode === "one" ? ["intro_1", "intro_six"] : ["intro_1", "intro_2", "intro_3", "intro_4", "intro_5"];
     this.introAt = 0;
     const el = document.createElement("div");

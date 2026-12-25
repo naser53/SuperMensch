@@ -8,6 +8,18 @@
 
 export const TUTOR = {
   fa: {
+    practice: "صحنه‌های تمرینی", practice_hint: "تاس‌ها از قبل معلوم‌اند. خودت حرکت را انجام بده.", practice_error: "صحنه باز نشد. اینترنت را ببین و دوباره بزن.",
+    pr_done: "آفرین، درست بود!", pr_fail: "این بار نشد. دوباره امتحان کن.", pr_next: "صحنه‌ی بعدی", pr_again: "دوباره",
+    p_out: "بیرون آمدن", q_out: "۶ و ۳ را نگه دار. با ۶ مهره را بیرون بیاور و با ۳ همان را سه خانه ببر.",
+    p_split: "تقسیم دو تاس", q_split: "دو نوبت داری. یک بار تاس‌ها را بین دو مهره تقسیم کن و یک بار هر دو را با یک مهره برو.",
+    p_hit: "زدن", q_hit: "حریف ۵ خانه جلوتر است. با ۵ او را بزن و امتیاز سبز را ببین.",
+    p_pair: "جفت", q_pair: "جفت ۳ آوردی. بازی کن و زنجیره‌ی تاس‌های جایزه را تا آخر برو.",
+    p_wall: "دیوار", q_wall: "دیوار قرمز را بشکن: با ۳ و ۵ هر دو مهره را با هم بزن.",
+    p_castle: "قلعه", q_castle: "اول با مهره‌ی زرد امتحان کن: از روی قلعه نمی‌شود پرید. بعد با ۶ از حیاط بیا و مهره‌ی روی دروازه‌ات را بزن.",
+    p_general: "ژنرال", q_general: "مهره‌ات ۶۰ امتیاز دارد. حریف را بزن تا ژنرال شود و ستاره بگیرد.",
+    p_tunnel: "تونل", q_tunnel: "دکمه‌ی تونل قرمز را بزن و یک تونل انتخاب کن. بعد تاس بریز، وارد شو و از آن طرف بیرون بیا.",
+    p_hunter: "شکارچی", q_hunter: "رنگ قرمزت کامل است. با ۶ شکارچی را بیاور، جهت حریف را انتخاب کن و با ۴ او را بزن.",
+
     got: "فهمیدم", stop: "دیگر آموزش نده", show: "نشانم بده", close: "بستن", more: "توضیح کامل",
     help: "راهنما", help_start: "روی هر قسمت بزن تا بگویم چیست.", help_turn: "نوبت توست",
     lessons: "درس‌ها", understood: "فهمیده‌شده‌ها", not_yet: "هنوز ندیده‌ای", again: "دوباره نشان بده",
@@ -134,6 +146,18 @@ export const TUTOR = {
   },
 
   en: {
+    practice: "Practice scenes", practice_hint: "The dice are set. Make the move yourself.", practice_error: "The scene did not open. Check the connection and try again.",
+    pr_done: "Well done!", pr_fail: "Not this time. Try again.", pr_next: "Next scene", pr_again: "Again",
+    p_out: "Coming out", q_out: "Keep 6 and 3. Bring a piece out with the 6 and move it three fields with the 3.",
+    p_split: "Splitting two dice", q_split: "You have two turns. Once give each die to another piece, and once play both with one piece.",
+    p_hit: "Capturing", q_hit: "The rival is 5 fields ahead. Capture it with the 5 and watch the green points.",
+    p_pair: "A pair", q_pair: "You threw a pair of 3s. Play them and follow the chain of bonus dice to its end.",
+    p_wall: "Wall", q_wall: "Break the red wall: capture both pieces at once with the 3 and the 5.",
+    p_castle: "Castle", q_castle: "Try the yellow piece first: a castle cannot be jumped. Then come out with the 6 and capture the piece on your gate.",
+    p_general: "General", q_general: "Your piece has 60 points. Capture the rival to make it a general with a star.",
+    p_tunnel: "Tunnel", q_tunnel: "Press the red tunnel button and pick a tunnel. Then roll, go in and come out on the other side.",
+    p_hunter: "Hunter", q_hunter: "Your red color is complete. Bring in the hunter with the 6, choose the rival's direction and capture with the 4.",
+
     got: "Got it", stop: "Stop teaching me", show: "Show me", close: "Close", more: "Full rule",
     help: "Help", help_start: "Tap any part and I'll tell you what it is.", help_turn: "It's your turn",
     lessons: "Lessons", understood: "Understood", not_yet: "Not seen yet", again: "Show again",
@@ -260,6 +284,18 @@ export const TUTOR = {
   },
 
   de: {
+    practice: "Übungen", practice_hint: "Die Würfel stehen fest. Mach den Zug selbst.", practice_error: "Die Übung ging nicht auf. Prüfe die Verbindung und versuch es noch einmal.",
+    pr_done: "Gut gemacht!", pr_fail: "Diesmal nicht. Versuch es noch einmal.", pr_next: "Nächste Übung", pr_again: "Noch einmal",
+    p_out: "Herauskommen", q_out: "Behalte 6 und 3. Bring mit der 6 eine Figur heraus und zieh sie mit der 3 drei Felder weiter.",
+    p_split: "Zwei Würfel aufteilen", q_split: "Du hast zwei Züge. Gib einmal jeden Würfel einer anderen Figur und zieh einmal beide mit einer Figur.",
+    p_hit: "Schlagen", q_hit: "Der Gegner ist 5 Felder voraus. Schlag ihn mit der 5 und sieh dir die grünen Punkte an.",
+    p_pair: "Pasch", q_pair: "Du hast einen Dreier-Pasch. Spiel ihn und folge der Kette der Bonuswürfel bis zum Ende.",
+    p_wall: "Mauer", q_wall: "Brich die rote Mauer: Schlag mit der 3 und der 5 beide Figuren zugleich.",
+    p_castle: "Burg", q_castle: "Versuch zuerst die gelbe Figur: Über eine Burg kann man nicht springen. Komm dann mit der 6 heraus und schlag die Figur auf deinem Tor.",
+    p_general: "General", q_general: "Deine Figur hat 60 Punkte. Schlag den Gegner, dann wird sie General und bekommt einen Stern.",
+    p_tunnel: "Tunnel", q_tunnel: "Drück den roten Tunnelknopf und wähle einen Tunnel. Würfle dann, geh hinein und komm auf der anderen Seite heraus.",
+    p_hunter: "Jäger", q_hunter: "Deine rote Farbe ist fertig. Bring mit der 6 den Jäger, wähle die Richtung des Gegners und schlag ihn mit der 4.",
+
     got: "Verstanden", stop: "Keine Tipps mehr", show: "Zeig es mir", close: "Schließen", more: "Ganze Regel",
     help: "Hilfe", help_start: "Tippe auf einen Teil, und ich sage dir, was er ist.", help_turn: "Du bist dran",
     lessons: "Lektionen", understood: "Verstanden", not_yet: "Noch nicht gesehen", again: "Wieder zeigen",

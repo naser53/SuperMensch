@@ -1,11 +1,11 @@
 {
   "name": "supermensch",
-  "version": "3.7.2",
+  "version": "3.8.0",
   "private": true,
   "type": "module",
   "description": "SuperMensch — multi-color Mensch board game, 3D, online in the browser",
   "scripts": {
-    "test": "node --test tests/rules.test.mjs tests/table.test.mjs tests/server.test.mjs tests/linux-server.test.mjs",
+    "test": "node --test tests/rules.test.mjs tests/table.test.mjs tests/practice.test.mjs tests/server.test.mjs tests/linux-server.test.mjs",
     "simulate": "node tests/simulate.mjs 10",
     "build": "node tools/build.mjs"
   },
