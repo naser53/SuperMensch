@@ -4,6 +4,11 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.7.1 (2026-12-25)
+
+* Room stats count the game going on only once a person has moved: the computer's first moves alone
+  are no game yet (a server test failed when the computer happened to start).
+
 ## v3.7.0 (2026-12-25)
 
 * In-game guide (owner's tutorial doc; issues #147 to #152, handoff 12.6): moment lessons with a
