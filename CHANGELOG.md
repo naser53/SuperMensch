@@ -4,6 +4,12 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.7.2 (2026-12-25)
+
+* In-game guide on the first page (issue #153, owner's tutorial doc): bubbles for the room list,
+  the search, a new room's players and its passkey, and the color pick of a picked name, one at a
+  time. The guide's spotlight is a rounded box round a part of the page (it was a circle).
+
 ## v3.7.1 (2026-12-25)
 
 * Room stats count the game going on only once a person has moved: the computer's first moves alone

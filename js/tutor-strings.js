@@ -17,6 +17,12 @@ export const TUTOR = {
     well_wall: "آفرین، دیوارت ساخته شد!", well_castle: "آفرین، قلعه‌ات ساخته شد!",
     next: "بعدی", start: "شروع", skip: "رد شدن",
 
+    g_first: "صفحه‌ی اول و ساختن اتاق",
+    l_first_rooms: "فهرست اتاق‌ها", b_first_rooms: "روی اتاقت بزن، اسمت را انتخاب کن و رمز را وارد کن.",
+    l_first_search: "جستجو", b_first_search: "اسم اتاق یا اسم یکی از بازیکن‌ها را بنویس.",
+    l_first_new: "اتاق جدید", b_first_new: "برای اتاق اسم بگذار و بازیکن‌ها را انتخاب کن: از یوزرهای ثابت، یک اسم تازه، یا کامپیوتر.",
+    l_first_passkey: "رمز اتاق", b_first_passkey: "یک رمز ۴ تا ۶ رقمی بگذار و به هم‌بازی‌هایت بگو.",
+    l_first_colors: "انتخاب رنگ", b_first_colors: "تا قبل از اولین حرکت می‌توانی رنگت را عوض کنی.",
     g_start: "شروع و تاس", g_move: "حرکت و زدن", g_walls: "دیوار و قلعه", g_ranks: "امتیاز و درجه",
     g_tunnel: "تونل و شکارچی", g_opp: "وقتی حریف کاری می‌کند", g_can: "کارهایی که الان می‌توانی",
 
@@ -137,6 +143,12 @@ export const TUTOR = {
     well_wall: "Well done, your wall is built!", well_castle: "Well done, your castle is built!",
     next: "Next", start: "Start", skip: "Skip",
 
+    g_first: "First page and new rooms",
+    l_first_rooms: "Room list", b_first_rooms: "Tap your room, pick your name and type the passkey.",
+    l_first_search: "Search", b_first_search: "Type a room's name or the name of one of its players.",
+    l_first_new: "New room", b_first_new: "Name the room and pick the players: permanent users, a new name, or the computer.",
+    l_first_passkey: "Room passkey", b_first_passkey: "Choose a passkey of 4 to 6 digits and tell it to the other players.",
+    l_first_colors: "Choosing colors", b_first_colors: "Until the first move you can still change your colors.",
     g_start: "Start and dice", g_move: "Moving and capturing", g_walls: "Walls and castles", g_ranks: "Points and ranks",
     g_tunnel: "Tunnels and the hunter", g_opp: "When an opponent does something", g_can: "What you can do now",
 
@@ -257,6 +269,12 @@ export const TUTOR = {
     well_wall: "Gut gemacht, deine Mauer steht!", well_castle: "Gut gemacht, deine Burg steht!",
     next: "Weiter", start: "Los", skip: "Überspringen",
 
+    g_first: "Startseite und neue Räume",
+    l_first_rooms: "Raumliste", b_first_rooms: "Tippe auf deinen Raum, wähle deinen Namen und gib das Passwort ein.",
+    l_first_search: "Suche", b_first_search: "Schreib den Namen eines Raums oder eines seiner Spieler.",
+    l_first_new: "Neuer Raum", b_first_new: "Gib dem Raum einen Namen und wähle die Spieler: feste Nutzer, einen neuen Namen oder den Computer.",
+    l_first_passkey: "Passwort des Raums", b_first_passkey: "Wähle ein Passwort mit 4 bis 6 Ziffern und sag es deinen Mitspielern.",
+    l_first_colors: "Farbe wählen", b_first_colors: "Bis zum ersten Zug kannst du deine Farben noch ändern.",
     g_start: "Start und Würfel", g_move: "Ziehen und Schlagen", g_walls: "Mauern und Burgen", g_ranks: "Punkte und Ränge",
     g_tunnel: "Tunnel und Jäger", g_opp: "Wenn ein Gegner etwas tut", g_can: "Was du jetzt kannst",
 

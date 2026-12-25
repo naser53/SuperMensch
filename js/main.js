@@ -1661,7 +1661,7 @@ class App {
       if (g) this.render();
     }
     if (this.online) { if (this.rp) this.replayTick(); else this.nextEvent(); }
-    if (g) this.tutor.tick();
+    this.tutor.tick();                      // the guide: in a game, and on the first page (#153)
   }
 }
 
