@@ -5,6 +5,7 @@
 // The texts are in js/admin-strings.js.
 import { COLOR_NAMES, LANGS, LANG_NAMES, RTL, num } from "./i18n.js";
 import { ADMIN_STR } from "./admin-strings.js";
+import { RULE_HELP } from "./rule-help.js";
 
 const $ = s => document.querySelector(s);
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -212,13 +213,41 @@ function showRules(d) {
       const v = ((d.rules[where] || {})[r.key]) ?? def;
       return ruleBox(r, where, v, def);
     };
-    rows += `<tr><td>${esc(ADMIN_STR[lang]["rule_" + r.key] || r.label)} <code>${r.key}</code></td>` +
-      (r.board ? BOARDS.map(n => `<td>${cell(n)}</td>`).join("") : `<td colspan="3">${cell("all")}</td>`) + "</tr>";
+    rows += `<tr><td><button type="button" class="rule-i" data-help="${r.key}" title="${E("rule_info")}" aria-label="${E("rule_info")}" aria-expanded="false">i</button> ` +
+      `${esc(ADMIN_STR[lang]["rule_" + r.key] || r.label)} <code>${r.key}</code></td>` +
+      (r.board ? BOARDS.map(n => `<td>${cell(n)}</td>`).join("") : `<td colspan="3">${cell("all")}</td>`) + "</tr>" +
+      `<tr class="rule-help" data-for="${r.key}" hidden><td colspan="4"><div class="rhelp"></div></td></tr>`;
   }
   close();
   $("#rules").innerHTML = html;
   document.querySelectorAll("[data-rule]").forEach(x => { markRule(x); x.oninput = x.onchange = () => markRule(x); });
+  document.querySelectorAll(".rule-i").forEach(b => { b.onclick = e => { e.stopPropagation(); ruleHelp(b.dataset.help); }; });
 }
+
+// the (i) of a rule (#161): its explanation and example, with the value in the box now (the 6-color
+// box for a setting per board) and the default; a second tap or a tap elsewhere closes it
+const ruleShown = x => (x.type === "checkbox" ? T(x.checked ? "rule_on" : "rule_off")
+  : x.type === "number" ? (x.value.trim() === "" ? "–" : N(x.value)) : N(x.value));
+function ruleHelp(key) {
+  const row = document.querySelector(`.rule-help[data-for="${key}"]`);
+  const open = row && row.hidden;
+  closeRuleHelp();
+  if (!open) return;
+  const box = document.querySelector(`[data-rule="${key}"][data-at="6"]`) || document.querySelector(`[data-rule="${key}"]`);
+  const def = JSON.parse(box.dataset.def);
+  const defText = typeof def === "boolean" ? T(def ? "rule_on" : "rule_off") : N(Array.isArray(def) ? def.join(", ") : def);
+  const help = (RULE_HELP[lang] || RULE_HELP.en)[key] || RULE_HELP.en[key] || "";
+  const r = rulesInfo.list.find(q => q.key === key);
+  row.querySelector(".rhelp").innerHTML = `<p>${esc(help.replaceAll("{v}", ruleShown(box)))}</p>` +
+    `<p class="muted">${E(r.board ? "rule_now_board" : "rule_now", { v: ruleShown(box), def: defText })}</p>`;
+  row.hidden = false;
+  document.querySelector(`.rule-i[data-help="${key}"]`).setAttribute("aria-expanded", "true");
+}
+function closeRuleHelp() {
+  document.querySelectorAll(".rule-help").forEach(x => { x.hidden = true; });
+  document.querySelectorAll(".rule-i").forEach(x => x.setAttribute("aria-expanded", "false"));
+}
+document.addEventListener("click", e => { if (!e.target.closest(".rule-help, .rule-i")) closeRuleHelp(); });
 async function loadRules() { showRules(await api("admin/rules", {})); }
 $("#rulesBtn").onclick = async () => {
   const rules = { all: {} };
@@ -416,21 +445,24 @@ $("#addUserBtn").onclick = async () => {
   catch (e) { show("#addUserMsg", e.message, true); }
 };
 
-// the data reset (owner, 2026-12-25): hide but keep, or wipe from the root (typed WIPE, then a second press)
+// the data reset (owner, 2026-12-25): hide but keep, wipe from the root, or wipe the rooms but keep
+// the players (#160); both wipes need WIPE typed, then a second press
 const resetMode = () => document.querySelector("[name=resetMode]:checked").value;
+const resetUsersNote = () => { const u = $("#resetUsers"); u.dataset.t = resetMode() === "rooms" ? "reset_users_kept" : "reset_users"; u.textContent = T(u.dataset.t); };
 document.querySelectorAll("[name=resetMode]").forEach(x => x.onchange = () => {
-  $("#wipeRow").style.display = resetMode() === "wipe" ? "" : "none";
+  $("#wipeRow").style.display = resetMode() === "hide" ? "none" : "";
+  resetUsersNote();
   delete $("#resetBtn").dataset.sure; $("#resetBtn").textContent = T("reset_btn");
 });
 $("#resetBtn").onclick = async () => {
   const b = $("#resetBtn"), mode = resetMode();
-  if (mode === "wipe" && $("#wipeText").value.trim() !== "WIPE") { show("#resetMsg", T("reset_type"), true); return; }
-  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T(mode === "wipe" ? "reset_sure_wipe" : "reset_sure_hide"); return; }
+  if (mode !== "hide" && $("#wipeText").value.trim() !== "WIPE") { show("#resetMsg", T("reset_type"), true); return; }
+  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T(mode === "hide" ? "reset_sure_hide" : "reset_sure_wipe"); return; }
   delete b.dataset.sure; b.textContent = T("reset_btn");
   try {
     const r = await api("admin/reset", { mode, confirm: $("#wipeText").value.trim() });
     $("#wipeText").value = "";
-    show("#resetMsg", T(mode === "wipe" ? "reset_done_wipe" : "reset_done_hide", { n: N(r.rooms) }));
+    show("#resetMsg", T("reset_done_" + mode, { n: N(r.rooms) }));
     await loadUsers(); seatRows(); await loadRooms();
   } catch (e) { show("#resetMsg", e.message, true); }
 };

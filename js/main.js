@@ -211,7 +211,7 @@ class App {
       if (!open) { h += "</div>"; continue; }
       // the names nobody plays right now (a name in play on another device is not offered)
       const free = r.players.map((p, i) => [p, i]).filter(([p, i]) => !p.isAi && !(r.held || []).includes(i));
-      h += `<div class="muted small pick-hint">${this.T(free.length ? "names_free" : "names_none")}</div><div class="choices">`;
+      h += `<div class="muted small pick-hint">${this.T(free.length ? "names_free" : "names_none")}</div><div class="choices room-names">`;
       for (const [p, i] of free) {
         const sel = this.pick.seats.includes(i);
         h += `<button class="choice${sel ? " sel" : ""}" data-act="who" data-val="${r.id}:${i}">` +
@@ -221,7 +221,7 @@ class App {
       if (free.length) h += `<div class="passkey-row"><label>${this.T("passkey")} <input id="pk" class="passkey" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" value="${esc(this.pick.passkey || "")}"></label></div>`;
       if (r.colorsOpen) for (const i of this.pick.seats) h += this.roomColorsHtml(r, i);
       for (const i of this.pick.seats) h += this.roomAnimalHtml(r, i);
-      if (free.length) h += `<button class="btn primary start" data-act="join" ${this.pick.seats.length ? "" : "disabled"}>${this.T("start")}</button>`;
+      if (free.length) h += `<button class="btn primary start" data-act="join">${this.T("start")}</button>`;
       h += "</div>";
     }
     return h + `<div class="room-foot"><button class="btn" data-act="rooms_reload">${this.T("rooms_reload")}</button></div>`;
@@ -453,7 +453,21 @@ class App {
     this.loadRooms();
   }
 
+  // a missing step on the first page: scroll to it and make it blink a few times (#162)
+  flagMissing(sel, focus) {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    el.classList.remove("need");
+    void el.offsetWidth;
+    el.classList.add("need");
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (focus) el.focus({ preventScroll: true });
+    clearTimeout(this.needTimer);
+    this.needTimer = setTimeout(() => el.classList.remove("need"), 3200);
+  }
+
   setupAction(act, val) {
+    if (this.toastHtml && act !== "lang") this.showToast("");   // a message on the first page stays until the next tap
     if (act === "rooms_reload") { this.rooms = null; this.render(); this.loadRooms(); return; }
     if (act === "guide") { this.tutor.hide(true); this.tutor.openList(); return; }   // lessons and practice scenes
     if (act === "mk_open") { this.openMake(); return; }
@@ -478,8 +492,9 @@ class App {
     if (act === "room_color") { const [id, i, c] = String(val).split(":"); this.pickRoomColor(id, +i, +c); return; }
     if (act === "room_animal") { const [id, i, a] = String(val).split(":"); this.pickRoomAnimal(id, +i, a); return; }
     if (act === "join") {
-      if (!this.pick.seats.length) return;
-      if (!/^\d{4,6}$/.test(this.pick.passkey || "")) { this.showToast(this.T("passkey_need"), true); return; }
+      // Start never fails silently (#162): say what is missing and point at it
+      if (!this.pick.seats.length) { this.showToast(this.T("start_need_name"), true); this.flagMissing(".room.open .room-names"); return; }
+      if (!/^\d{4,6}$/.test(this.pick.passkey || "")) { this.showToast(this.T("passkey_need"), true); this.flagMissing("#pk", true); return; }
       keepPasskey(this.pick.id, this.pick.passkey);
       this.startOnline(this.pick.id, [...this.pick.seats].sort());
       return;
@@ -516,7 +531,8 @@ class App {
     } else {
       const who = t(this.lang, this.online && this.online.remote.has(g.turn) ? "online_other" : p.isAi ? "thinking" : "your_turn");
       status = `<b class="rb-turn">${this.T("turn", { p: tr(this.lang, p.name), who })}</b> <span class="muted small">${this.T("round", { n: g.turnNo })}</span>`;
-      if (dec && dec.note && !(human && dec.kind === "keep")) hint = this.S(dec.note);
+      // a "dice" decision is only the table waiting for the server's throw: its debug note is not for players (#163)
+      if (dec && dec.note && dec.kind !== "dice" && !(human && dec.kind === "keep")) hint = this.S(dec.note);
       if (dec && dec.kind === "dice") {
         // the table waits for the server's throw; nothing to set or press here
       } else if (human && dec.kind === "play" && !this.sel.list) {
@@ -1043,6 +1059,8 @@ class App {
     el.classList.toggle("stay", !!stay);
     if (!html) return;
     el.innerHTML = html;
+    // on the first page the messages show over it (#162: they were hidden under it, so a wrong step looked like nothing)
+    el.classList.toggle("over-setup", !$("#setup").hidden);
     void el.offsetWidth;
     el.classList.add("show");
     if (!stay) {

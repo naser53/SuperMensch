@@ -231,5 +231,24 @@ test("rooms by anyone: typed passkey, temporary players, delete by the maker, st
     assert.equal(dump.lobby.games.length, 0);
     assert.equal(dump.lobby.results.length, 0);
     assert.equal(dump.lobby.users.length, 10);
+    // wipe the rooms, keep the players (#160): rooms, results and temporary players go; the
+    // permanent players stay with their voice ticks
+    await post("admin/adduser", { name: "Opa" }, H);
+    await post("admin/uservoice", { id: 1, on: true }, H);
+    const mk3 = (await post("games", { name: "R3", setup, token: "maker", passkey: "12345" })).body;
+    assert.ok(mk3.id);
+    assert.equal((await post("admin/reset", { mode: "rooms" }, H)).status, 400);
+    assert.equal((await post("admin/reset", { mode: "nope", confirm: "WIPE" }, H)).status, 400);
+    assert.equal((await post("admin/reset", { mode: "rooms", confirm: "WIPE" }, H)).body.rooms, 1);
+    assert.equal((await (await fetch(`${s.base}/api/games`)).json()).length, 0);
+    assert.equal((await fetch(`${s.base}/api/games/${mk3.id}`)).status, 404);
+    const kept = await (await fetch(`${s.base}/api/users`)).json();
+    assert.equal(kept.length, 11);
+    assert.ok(kept.some(u => u.name === "Opa"));
+    assert.equal(kept[0].voice, true);
+    const dump2 = (await post("admin/export", {}, H)).body;
+    assert.equal(dump2.lobby.games.length, 0);
+    assert.equal(dump2.lobby.results.length, 0);
+    assert.equal(dump2.lobby.users.length, 11);                       // Sara, the room's temporary player, is gone
   } finally { await s.stop(); }
 });

@@ -10,13 +10,16 @@ export async function adminApi(what, body, { env, lobby, settings, json, fail })
   if (what === "rename" && body) return json(await lobby.rename(body.id, body.name));
   if (what === "adduser" && body) return json(await lobby.addUser(body.name));      // a new permanent user
   // The data reset (owner, 2026-12-25): "wipe" deletes every room, game and user for good, "hide"
-  // keeps them in the files but shows them nowhere. The wipe needs confirm: "WIPE" (the admin page
-  // asks for it). The settings stay; user1 .. user10 are made again.
+  // keeps them in the files but shows them nowhere, "rooms" deletes every room and game for good but
+  // keeps the permanent users (#160). Both deletes need confirm: "WIPE" (the admin page asks for it).
+  // The settings stay; after wipe and hide user1 .. user10 are made again.
   if (what === "reset" && body) {
-    if (body.mode === "wipe" && body.confirm !== "WIPE") return fail("type WIPE to confirm");
+    if (!["wipe", "hide", "rooms"].includes(body.mode)) return fail("bad reset mode");
+    const gone = body.mode !== "hide";
+    if (gone && body.confirm !== "WIPE") return fail("type WIPE to confirm");
     const ids = await lobby.reset(body.mode);
-    // wipe: the rooms' own files go; hide: they stay, and their open pages go back to the first page
-    for (const id of ids) await env.ROOM.get(env.ROOM.idFromName(id))[body.mode === "wipe" ? "remove" : "closeAll"]();
+    // wipe, rooms: the rooms' own files go; hide: they stay, and their open pages go back to the first page
+    for (const id of ids) await env.ROOM.get(env.ROOM.idFromName(id))[gone ? "remove" : "closeAll"]();
     return json({ ok: true, mode: body.mode, rooms: ids.length });
   }
   if (what === "games") return json(await lobby.allGames());

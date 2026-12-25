@@ -207,6 +207,9 @@ label.check.on { color: var(--accent); }
 #setup .seat { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 #setup .seat .choice { min-width: 340px; text-align: start; }
 #setup .start { margin-top: 30px; padding: 14px 40px; font-size: 18px; }
+/* a step Start still needs: the names or the passkey blink (#162) */
+#setup .need { animation: need-blink .8s ease-in-out 4; border-radius: 10px; }
+@keyframes need-blink { 50% { box-shadow: 0 0 0 4px #e0a12b, 0 0 18px 4px rgba(224,161,43,.6); background-color: rgba(255,214,120,.35); } }
 #setup .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 /* hints and warnings on the board: appear, stay a few seconds, fade */
 .toast { position: absolute; top: 8px; left: 50%; transform: translate(-50%, -6px); z-index: 6;
@@ -215,6 +218,7 @@ label.check.on { color: var(--accent); }
   color: var(--accent); font-size: 14px; line-height: 1.35; text-align: center; pointer-events: none;
   opacity: 0; transition: opacity .5s ease, transform .5s ease; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); transition-duration: .2s; }
+.toast.over-setup { position: fixed; top: 14px; z-index: 30; }   /* a message on the first page (#162) */
 #stage.has-drop .toast { top: auto; bottom: 30px; }        /* the list card is at the top */
 .toast .muted { color: var(--muted); }
 @media (max-width: 640px) { .toast { font-size: 12.5px; padding: 5px 10px; max-width: calc(100% - 40px); } }

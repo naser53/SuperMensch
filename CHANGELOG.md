@@ -4,6 +4,18 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.9.0 (2026-12-25)
+
+* Admin page, Rooms tab, "Reset the data": a third choice wipes every room, game and result for good
+  but keeps the players as they are (#160). The rooms' own temporary players go. Needs WIPE typed and a
+  second press, like the full wipe. `POST /api/admin/reset {mode: "rooms", confirm: "WIPE"}`.
+* Admin page, Initial settings: an (i) button next to every rule opens what it changes, an example and
+  the value now and the default, in Farsi, English and German (#161; `js/rule-help.js`).
+* First page: Start game with no name tapped says so and makes the names blink; with no passkey the
+  passkey box blinks (#162). The first page's messages were hidden under it; now they show.
+* The game no longer shows the debug line "set 1 dice, then Continue" while it waits for the server's
+  throw (#163).
+
 ## v3.8.1 (2026-12-25)
 
 * The buttons at the end of the guide's lesson list were cut off on phones (issue #164): the guide

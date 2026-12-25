@@ -58,6 +58,12 @@
   .rules input[type=text] { width: 100%; min-width: 90px; box-sizing: border-box; }
   .rules td[colspan] input[type=text] { width: 220px; }
   .rules .chg { background: #fff3c4; }
+  /* the (i) of a rule and its explanation (#161) */
+  .rules .rule-i { width: 22px; height: 22px; padding: 0; border-radius: 50%; font: italic 700 13px Georgia, serif; line-height: 20px; vertical-align: middle; cursor: pointer; }
+  .rules .rule-i[aria-expanded=true] { background: var(--accent, #2a6df4); color: #fff; }
+  .rules tr.rule-help td { background: #f6f2e7; border-bottom: 1px solid var(--line); }
+  .rules .rhelp { max-width: min(100%, calc(100vw - 56px)); padding: 4px 2px; font-size: 14px; line-height: 1.5; white-space: normal; }
+  .rules .rhelp p { margin: 4px 0; }
   .rules code { font-size: 11px; color: var(--muted); background: none; padding: 0; }
 </style>
 </head>
@@ -107,8 +113,9 @@
           <div class="gb">
             <div class="row"><label><input type="radio" name="resetMode" value="hide" checked> <span data-t="reset_hide">Hide but keep: nothing is shown in the game any more, but it all stays on the server</span></label></div>
             <div class="row"><label><input type="radio" name="resetMode" value="wipe"> <span data-t="reset_wipe">Wipe everything from the root: rooms, games, results and players are gone for good</span></label></div>
+            <div class="row"><label><input type="radio" name="resetMode" value="rooms"> <span data-t="reset_rooms">Wipe all rooms from the root, keep the players: every room, game and result is gone for good, the players stay as they are</span></label></div>
             <div class="row" id="wipeRow" style="display:none"><span data-t="reset_type">To wipe, type WIPE here:</span> <input id="wipeText" dir="ltr" size="8" autocomplete="off"></div>
-            <div class="muted" data-t="reset_users">Afterwards the players are user1 to user10 again, with voice chat off.</div>
+            <div class="muted" id="resetUsers" data-t="reset_users">Afterwards the players are user1 to user10 again, with voice chat off.</div>
             <div class="row"><button id="resetBtn" data-t="reset_btn">Reset the data</button> <span id="resetMsg"></span></div>
           </div></div>
       </section>

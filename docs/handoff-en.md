@@ -490,6 +490,7 @@ the fingerprint.
 | `js/table.js` | `Table`: a game plus its event list (`{dice}`, `{pick}`); `Table.replay`, `fingerprint` (v2 online groundwork) |
 | `js/ai.js` | Simple computer player (server only) (saves its triple-dice cards for good moments; `AI_WEIGHTS`) |
 | `js/boards.js` | Board geometry (six or eight arms, classic cross), name spots, dice rows between yard and corridor |
+| `js/rule-help.js` | The admin page's (i) explanations of the rules, with an example (`RULE_HELP`, en / fa / de) |
 | `js/strings.js`, `js/i18n.js` | Texts in en / fa / de, translation; `shape()` and `num()` for Farsi digits |
 | `js/sound.js` | Sound effects: the dice recording, the rest synthesized (move, capture, knock, gate, fireworks) |
 | `js/dicesound.js` | The dice-throw recordings (`sounds/dice-one.mp3`, `sounds/dice-many.mp3`) as base64 |
@@ -699,7 +700,9 @@ earlier sketch (browser dice, PINs).
   label; `board: true` for values whose defaults differ per board, set for 6, 8 and 4 colors). Not there: the
   board itself (colors, corridor length, pieces, nest) and the dice level. `POST /api/admin/rules {rules?}`
   (`cleanRules` in `server/core.js` checks every value and drops those equal to the default; Lobby
-  `settings` key `rules` = `{ all, 6, 8, 4 }`). A new room (and "Play again") copies the values of its board
+  `settings` key `rules` = `{ all, 6, 8, 4 }`). Each rule has an (i) button (v3.9.0, #161): it opens a row under
+  the rule with what it changes and an example, in the page's language, with the value in the box now and the
+  default (`js/rule-help.js` `RULE_HELP`, `{v}` = the value; a new rule in `Config.RULES` needs its text there). A new room (and "Play again") copies the values of its board
   into `setup.rules` (`rulesFor`); `Table` passes them to `Config.forBoard`, over the board's defaults and under
   the one-color game's fixed rules. A running game keeps the rules it started with, so its events still replay.
   **Piece colors** (owner, 2026-11-02): the admin page has a color picker per piece color and saves them
@@ -926,7 +929,13 @@ also ran on Cloudflare from the same code; the owner left Cloudflare then, and e
 * **Data reset** (admin, Rooms tab; `POST /api/admin/reset {mode, confirm}`): `hide` marks every room,
   result and user hidden (kept in the files, shown nowhere; their pages are closed), `wipe` deletes them and
   the rooms' files (needs `confirm: "WIPE"` and a second press). Both make user1 .. user10 again and keep the
-  admin's settings.
+  admin's settings. `rooms` (v3.9.0, #160) deletes every room, result and the rooms' temporary players and
+  the rooms' files, but keeps the permanent players as they are (names, voice ticks, animal heads); it needs
+  `confirm: "WIPE"` and a second press too.
+* **Start on the first page never fails silently** (v3.9.0, #162): with no name tapped, a message says so and
+  the names blink (`App.flagMissing`, CSS `.need`); with no passkey, the passkey box blinks and gets the
+  focus. The first page's messages show over it (`.toast.over-setup`; before they were hidden under it) and
+  stay until the next tap.
 ### 12.6 The in-game guide (v3.7.0; owner, 2026-12-25; issues #147 to #154)
 The texts and the behaviour come from the owner's tutorial doc «مفاد آموزش سوپرمنش» (claude.ai
 artifact DukyKi8DA3xtvCYKiDUVyT). Code: `js/tutor.js` (`Tutor`, one per page, `App.tutor`), texts in
