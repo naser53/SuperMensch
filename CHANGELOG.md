@@ -4,6 +4,11 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.8.1 (2026-12-25)
+
+* The buttons at the end of the guide's lesson list were cut off on phones (issue #164): the guide
+  cards and the room stats now fit the visible part of the page, with the browser's bars showing.
+
 ## v3.8.0 (2026-12-25)
 
 * Practice scenes in the in-game guide (issue #154, owner's tutorial doc): nine small positions with
