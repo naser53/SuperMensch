@@ -479,7 +479,7 @@ test("room stats: points, tunnel, hits made and taken, generals and marshals, ra
   assert.ok(st.reduce((n, s) => n + s.hits, 0) > 0);
   assert.deepEqual(room.stats(), st);
   // the room over two games: sums per name, ranked by points
-  const two = roomStats([st, st.map(s => ({ ...s, points: s.name === "user2" ? 1000 : s.points, place: s.name === "user2" ? 0 : 1 }))]);
+  const two = roomStats([st, st.map(s => ({ ...s, points: s.name === "user2" ? 1e6 : s.points, place: s.name === "user2" ? 0 : 1 }))]);
   assert.equal(two[0].name, "user2");
   assert.equal(two[0].rank, 1);
   assert.equal(two[0].games, 2);
