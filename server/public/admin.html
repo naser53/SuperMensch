@@ -82,9 +82,7 @@
     <div class="tab" data-tab="rooms">
       <section>
         <div class="grp wide"><div class="gh"><h3 data-t="rooms">Rooms</h3></div>
-          <div class="gb"><div id="rooms"></div>
-            <div class="row"><label><span data-t="open_days">On the first page for</span> <input type="number" id="openDays" min="0" max="365" step="1" style="width:64px"> <span data-t="open_days_unit">days without a move (0 = always)</span></label>
-              <button class="primary" id="openDaysBtn" data-t="save">Save</button> <span id="openDaysMsg"></span></div></div></div>
+          <div class="gb"><div id="rooms"></div></div></div>
       </section>
       <section>
         <div class="grp wide"><div class="gh"><h3 data-t="new_room">New room</h3></div>
@@ -104,12 +102,23 @@
             <div class="row"><button class="primary" id="createBtn" data-t="create_room">Create room</button> <span id="createMsg"></span></div>
           </div></div>
       </section>
+      <section>
+        <div class="grp wide"><div class="gh"><h3 data-t="reset_h">Reset the data</h3><div class="muted" data-t="reset_about">Every room, finished game and player, for a fresh start. The settings stay.</div></div>
+          <div class="gb">
+            <div class="row"><label><input type="radio" name="resetMode" value="hide" checked> <span data-t="reset_hide">Hide but keep: nothing is shown in the game any more, but it all stays on the server</span></label></div>
+            <div class="row"><label><input type="radio" name="resetMode" value="wipe"> <span data-t="reset_wipe">Wipe everything from the root: rooms, games, results and players are gone for good</span></label></div>
+            <div class="row" id="wipeRow" style="display:none"><span data-t="reset_type">To wipe, type WIPE here:</span> <input id="wipeText" dir="ltr" size="8" autocomplete="off"></div>
+            <div class="muted" data-t="reset_users">Afterwards the players are user1 to user10 again, with voice chat off.</div>
+            <div class="row"><button id="resetBtn" data-t="reset_btn">Reset the data</button> <span id="resetMsg"></span></div>
+          </div></div>
+      </section>
     </div>
 
     <div class="tab" data-tab="players" hidden>
       <section>
         <div class="grp"><div class="gh"><h3 data-t="players">Players</h3><div class="muted" data-t="players_about">Rename a player, or let them talk in voice chat.</div></div>
-          <div class="gb"><div id="users"></div></div></div>
+          <div class="gb"><div id="users"></div>
+            <div class="row"><input id="newUser" size="20" data-tp="new_user_ph"> <button id="addUserBtn" data-t="add_user">Add player</button> <span id="addUserMsg"></span></div></div></div>
         <div class="grp"><div class="gh"><h3 data-t="voice_h">Voice chat</h3>
             <div class="muted" data-th="voice_about">Players talk to each other in online games.</div></div>
           <div class="gb"><div class="row"><label><input type="checkbox" id="voiceOn"> <span data-t="voice_on">Voice chat on</span></label> <span id="voiceMsg"></span></div>

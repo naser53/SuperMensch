@@ -111,7 +111,7 @@ class App {
   async loadRooms() {
     loadColors(this);                  // the admin may have changed the piece colors
     try {
-      const r = await fetch(`${apiBase()}/api/games`, { cache: "no-store" });
+      const r = await fetch(`${apiBase()}/api/games?token=${encodeURIComponent(deviceToken() || "")}`, { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
       this.rooms = await r.json();
     } catch { this.rooms = "error"; }
@@ -168,10 +168,24 @@ class App {
     el.dir = this.rtl ? "rtl" : "ltr";
     let h = `<div class="card"><div class="top"><div><h1>${this.T("title")}</h1>
       <div class="muted">${this.T("subtitle")} · v${VERSION}</div></div>${this.langSelect()}</div>`;
-    el.innerHTML = h + this.roomsHtml() + "</div>";
+    h += `<div class="room-bar"><input id="rsearch" type="search" placeholder="${this.T("search_ph")}" value="${esc(this.search || "")}" autocomplete="off">` +
+      (this.make ? "" : `<button class="btn primary" data-act="mk_open">＋ ${this.T("new_room")}</button>`) + "</div>";
+    if (this.make) h += this.makeHtml();
+    el.innerHTML = h + `<div id="roomlist">${this.roomsHtml()}</div></div>`;
   }
 
-  // the first page online: every open room with its players; tap a room's names, then Play
+  // the search box filters the list as one types (rooms by name, and rooms with a player of that name)
+  renderRoomList() { const el = $("#roomlist"); if (el) el.innerHTML = this.roomsHtml(); else this.render(); }
+
+  roomMatches(r) {
+    const q = (this.search || "").trim().toLowerCase();
+    if (!q) return true;
+    return r.name.toLowerCase().includes(q) || r.players.some(p => !p.isAi && p.name.toLowerCase().includes(q));
+  }
+
+  // The first page online (owner, 2026-12-25): every room, finished ones too. A room shows its name,
+  // its players, a stats button and (for its maker or the admin) a delete button; tapping it opens
+  // the names nobody plays right now, the passkey box and Start.
   roomsHtml() {
     let h = `<h2>${this.T("rooms")}</h2>`;
     if (this.rooms === null) return h + `<div class="muted">…</div>`;
@@ -179,27 +193,185 @@ class App {
       `<button class="btn" data-act="rooms_reload">${this.T("rooms_reload")}</button>`;
     if (!this.rooms.length) return h + `<div class="muted">${this.T("rooms_none")}</div>` +
       `<button class="btn" data-act="rooms_reload">${this.T("rooms_reload")}</button>`;
-    h += `<div class="muted small pick-hint">${this.T("rooms_pick")}</div>`;
-    for (const r of this.rooms) {
-      h += `<div class="room"><h3>${esc(r.name)}</h3><div class="choices">`;
-      r.players.forEach((p, i) => {
-        if (p.isAi) { h += `<span class="choice ai">${this.T("computer")}</span>`; return; }
-        // a held name stays clickable: the server gives it back to the same browser (after a reload
-        // or a lost connection) and refuses it to another device (online_taken)
-        const sel = this.pick.id === r.id && this.pick.seats.includes(i), held = (r.held || []).includes(i);
+    const shown = this.rooms.filter(r => this.roomMatches(r));
+    if (!shown.length) h += `<div class="muted">${this.T("no_match")}</div>`;
+    const canDelete = r => r.mine || !!adminKey();
+    for (const r of shown) {
+      const open = this.pick.id === r.id;
+      const who = r.players.map(p => (p.isAi ? "🤖" : esc(p.name))).join(this.rtl ? "، " : ", ");
+      const over = r.over ? ` <span class="room-over">🏁 ${this.T("room_finished")}${r.winner ? " · " + this.T("room_winner", { p: this.S(r.winner) }) : ""}</span>` : "";
+      h += `<div class="room${open ? " open" : ""}"><div class="room-head"><button class="room-name" data-act="room_open" data-val="${r.id}">` +
+        `<b>${esc(r.name)}</b>${over}<span class="muted small room-who">${who}</span></button>` +
+        `<button class="btn small" data-act="room_stats" data-val="${r.id}" title="${this.T("stats")}">📊 ${this.T("stats")}</button>` +
+        (canDelete(r) ? `<button class="btn small" data-act="room_delete" data-val="${r.id}">${this.T(this.delSure === r.id ? "del_sure" : "del_room")}</button>` : "") +
+        "</div>";
+      if (!open) { h += "</div>"; continue; }
+      // the names nobody plays right now (a name in play on another device is not offered)
+      const free = r.players.map((p, i) => [p, i]).filter(([p, i]) => !p.isAi && !(r.held || []).includes(i));
+      h += `<div class="muted small pick-hint">${this.T(free.length ? "names_free" : "names_none")}</div><div class="choices">`;
+      for (const [p, i] of free) {
+        const sel = this.pick.seats.includes(i);
         h += `<button class="choice${sel ? " sel" : ""}" data-act="who" data-val="${r.id}:${i}">` +
-          (p.colors || []).map(c => `<span class="dot" style="background:${COLORS[c]}"></span> `).join("") +
-          `${esc(p.name)}${held ? ` <span class="muted small">(${this.T("in_play")})</span>` : ""}</button>`;
-      });
+          (p.colors || []).map(c => `<span class="dot" style="background:${COLORS[c]}"></span> `).join("") + `${esc(p.name)}</button>`;
+      }
       h += "</div>";
-      // the room's passkey: four digits from the grown-up who made the room
-      if (this.pick.id === r.id) h += `<div class="passkey-row"><label>${this.T("passkey")} <input id="pk" class="passkey" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" value="${esc(this.pick.passkey || "")}"></label></div>`;
-      if (r.colorsOpen && this.pick.id === r.id) for (const i of this.pick.seats) h += this.roomColorsHtml(r, i);
-      if (this.pick.id === r.id) for (const i of this.pick.seats) h += this.roomAnimalHtml(r, i);
+      if (free.length) h += `<div class="passkey-row"><label>${this.T("passkey")} <input id="pk" class="passkey" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" value="${esc(this.pick.passkey || "")}"></label></div>`;
+      if (r.colorsOpen) for (const i of this.pick.seats) h += this.roomColorsHtml(r, i);
+      for (const i of this.pick.seats) h += this.roomAnimalHtml(r, i);
+      if (free.length) h += `<button class="btn primary start" data-act="join" ${this.pick.seats.length ? "" : "disabled"}>${this.T("start")}</button>`;
       h += "</div>";
     }
-    return h + `<button class="btn primary start" data-act="join" ${this.pick.seats.length ? "" : "disabled"}>${this.T("start")}</button> ` +
-      `<button class="btn" data-act="rooms_reload">${this.T("rooms_reload")}</button>`;
+    return h + `<div class="room-foot"><button class="btn" data-act="rooms_reload">${this.T("rooms_reload")}</button></div>`;
+  }
+
+  // ------------------------------------------------------------ a new room (owner, 2026-12-25)
+  // Anyone makes a room: its name, the board, the players (permanent users of the admin, new names
+  // typed here, the computer) and a passkey of 4 to 6 digits they choose and tell the players.
+  async openMake() {
+    this.make = { name: "", colors: 6, corridor: 10, mode: "two", level: "beginner", engine: "beginner", n: 2,
+      seats: [{ kind: "user" }, { kind: "ai" }], passkey: "", err: "", users: null, busy: false };
+    this.render();
+    try {
+      const r = await fetch(`${apiBase()}/api/users`, { cache: "no-store" });
+      this.make.users = r.ok ? await r.json() : [];
+    } catch { this.make.users = []; }
+    const m = this.make;
+    if (!m) return;
+    m.seats.forEach((s, i) => { if (s.kind === "user" && s.user === undefined) s.user = (m.users[i] || m.users[0] || {}).id; if (s.user === undefined && s.kind === "user") s.kind = "new"; });
+    this.render();
+  }
+
+  makeMax() { const m = this.make; return m.mode === "two" ? m.colors / 2 : m.colors; }
+
+  makeHtml() {
+    const m = this.make, max = this.makeMax(), users = m.users || [];
+    const opt = (v, cur, label) => `<option value="${v}" ${String(v) === String(cur) ? "selected" : ""}>${label}</option>`;
+    const sel = (field, opts) => `<select data-mk="${field}">${opts}</select>`;
+    let h = `<div class="make"><h2>${this.T("mk_title")}</h2>`;
+    h += `<div class="mk-row"><label>${this.T("mk_name")} <input data-mk="name" maxlength="24" value="${esc(m.name)}" placeholder="${this.T("mk_name_ph")}"></label></div>`;
+    h += `<div class="mk-row"><label>${this.T("mk_board")} ${sel("colors", [6, 8, 4].map(n => opt(n, m.colors, this.T("board" + n))).join(""))}</label>` +
+      (m.colors !== 4 ? `<label>${this.T("corridor")} ${sel("corridor", [10, 14].map(n => opt(n, m.corridor, this.T("corridor_n", { n: num(this.lang, n) }))).join(""))}</label>` : "") + "</div>";
+    h += `<div class="mk-row"><label>${this.T("game_type")} ${sel("mode", opt("two", m.mode, this.T("mode_two")) + opt("one", m.mode, this.T("mode_one")))}</label>` +
+      `<label>${this.T("dice_level")} ${sel("level", ["beginner", "intermediate", "difficult"].map(v => opt(v, m.level, this.T("level_" + v))).join(""))}</label></div>`;
+    h += `<div class="mk-row"><label>${this.T("players")} ${sel("n", Array.from({ length: max - 1 }, (_, k) => opt(k + 2, m.n, num(this.lang, k + 2))).join(""))}</label></div>`;
+    m.seats.slice(0, m.n).forEach((s, i) => {
+      const cur = s.kind === "user" ? `u${s.user}` : s.kind;
+      h += `<div class="mk-row mk-seat"><label>${this.T("mk_seat", { n: num(this.lang, i + 1) })} ` +
+        `<select data-mk="seat" data-i="${i}">${users.map(u => opt(`u${u.id}`, cur, esc(u.name))).join("")}` +
+        opt("new", cur, this.T("mk_new")) + opt("ai", cur, this.T("computer")) + "</select></label>" +
+        (s.kind === "new" ? `<input data-mk="seatname" data-i="${i}" maxlength="24" value="${esc(s.name || "")}" placeholder="${this.T("mk_new_ph")}">` : "") + "</div>";
+    });
+    if (m.seats.slice(0, m.n).some(s => s.kind === "ai"))
+      h += `<div class="mk-row"><label>${this.T("mk_engine")} ${sel("engine", ["beginner", "intermediate", "hard"].map(v => opt(v, m.engine, this.T("eng_" + v))).join(""))}</label></div>`;
+    h += `<div class="mk-row"><label>${this.T("mk_passkey")} <input data-mk="passkey" class="passkey" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" value="${esc(m.passkey)}"></label></div>` +
+      `<div class="muted small">${this.T("mk_passkey_tip")}</div>`;
+    if (m.err) h += `<div class="mk-err">${esc(m.err)}</div>`;
+    h += `<div class="mk-row"><button class="btn primary" data-act="mk_create" ${m.busy || !m.users ? "disabled" : ""}>${this.T("mk_create")}</button> ` +
+      `<button class="btn" data-act="mk_cancel">${this.T("mk_cancel")}</button></div></div>`;
+    return h;
+  }
+
+  // a field of the new room's form: text boxes keep their state without drawing again (the focus stays)
+  makeInput(el) {
+    const m = this.make;
+    if (!m) return;
+    const f = el.dataset.mk, i = +el.dataset.i;
+    if (f === "name") m.name = el.value;
+    else if (f === "passkey") { el.value = el.value.replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0)).replace(/\D/g, "").slice(0, 6); m.passkey = el.value; }
+    else if (f === "seatname") m.seats[i].name = el.value;
+  }
+
+  makeChange(el) {
+    const m = this.make;
+    if (!m) return;
+    const f = el.dataset.mk, v = el.value;
+    if (f === "colors") { m.colors = +v; if (m.colors === 4) m.corridor = 10; }
+    else if (f === "corridor") m.corridor = +v;
+    else if (f === "mode") m.mode = v;
+    else if (f === "level") { m.level = v; m.engine = { difficult: "hard" }[v] || v; }
+    else if (f === "engine") m.engine = v;
+    else if (f === "n") m.n = +v;
+    else if (f === "seat") { const i = +el.dataset.i; m.seats[i] = v.startsWith("u") ? { kind: "user", user: +v.slice(1) } : { kind: v, name: m.seats[i].name }; }
+    else return;
+    m.n = Math.min(Math.max(2, m.n), this.makeMax());
+    const users = m.users || [];
+    while (m.seats.length < m.n) {                    // a new seat: the next permanent user nobody has, else a new name
+      const u = users.find(x => !m.seats.some(s => s.kind === "user" && s.user === x.id));
+      m.seats.push(u ? { kind: "user", user: u.id } : { kind: "new" });
+    }
+    this.render();
+  }
+
+  async makeRoom() {
+    const m = this.make;
+    if (!m || m.busy) return;
+    const seats = m.seats.slice(0, m.n), half = m.colors / 2;
+    const name = m.name.trim(), err = k => { m.err = t(this.lang, k); this.render(); };
+    if (!name) return err("mk_err_name");
+    if (!/^\d{4,6}$/.test(m.passkey)) return err("mk_err_passkey");
+    if (seats.some(s => s.kind === "new" && !(s.name || "").trim())) return err("mk_err_player");
+    const users = m.users || [];
+    const names = seats.filter(s => s.kind !== "ai").map(s => (s.kind === "new" ? s.name : (users.find(u => u.id === s.user) || {}).name || "").trim().toLowerCase());
+    if (new Set(names).size !== names.length) return err("mk_err_same");
+    const body = { name, passkey: m.passkey, token: deviceToken(), setup: { mode: m.mode, colors: m.colors, corridor: m.corridor, level: m.level, engine: m.engine,
+      seats: seats.map((s, i) => ({ ...(s.kind === "ai" ? { ai: true } : s.kind === "new" ? { name: s.name.trim() } : { user: s.user }),
+        colors: m.mode === "two" ? [i, i + half] : [i] })) } };
+    m.busy = true; m.err = ""; this.render();
+    try {
+      const key = adminKey();
+      const r = await fetch(`${apiBase()}/api/games`, { method: "POST", headers: { "content-type": "application/json", ...(key ? { "x-admin-key": key } : {}) }, body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const why = String(d.error || r.status);
+        m.busy = false;
+        m.err = why === "too many rooms" ? t(this.lang, "mk_err_many") : why === "same name twice" ? t(this.lang, "mk_err_same") : t(this.lang, "mk_err", { why });
+        this.render();
+        return;
+      }
+      keepPasskey(d.id, m.passkey);                   // the maker plays at once without typing it again
+      this.make = null;
+      this.search = "";
+      this.pick = { id: d.id, seats: [], passkey: m.passkey };
+      this.showToast(this.T("mk_made", { name: esc(name), key: m.passkey }), true);
+      await this.loadRooms();
+    } catch { m.busy = false; m.err = t(this.lang, "rooms_error"); this.render(); }
+  }
+
+  // ------------------------------------------------------------ room stats and delete (owner, 2026-12-25)
+  async showStats(id) {
+    const r = Array.isArray(this.rooms) && this.rooms.find(x => x.id === id);
+    if (!r) return;
+    let d;
+    try {
+      const res = await fetch(`${apiBase()}/api/games/${encodeURIComponent(id)}/stats`, { cache: "no-store" });
+      if (!res.ok) throw new Error(res.status);
+      d = await res.json();
+    } catch { this.showToast(this.T("rooms_error")); return; }
+    let el = $("#stats");
+    if (!el) { el = document.createElement("div"); el.id = "stats"; document.body.appendChild(el); }
+    el.dir = this.rtl ? "rtl" : "ltr";
+    const N = n => num(this.lang, n);
+    const cols = ["st_rank", "st_name", "st_points", "st_tunnel", "st_hit", "st_hits", "st_generals", "st_marshals", "st_wins"];
+    const rows = d.players.map(p => `<tr><td>${N(p.rank)}</td><td>${p.isAi ? "🤖 " + this.T("computer") : this.S(p.name)}</td><td>${N(p.points)}</td>` +
+      `<td>${this.T(p.tunnel ? "yes" : "no")}</td><td>${N(p.hit)}</td><td>${N(p.hits)}</td><td>${N(p.generals)}</td><td>${N(p.marshals)}</td><td>${N(p.wins)}</td></tr>`).join("");
+    el.innerHTML = `<div class="stats-card"><h3>${this.T("stats_title", { name: esc(r.name) })}</h3>` +
+      (d.players.length ? `<div class="muted small">${this.T("stats_games", { n: N(d.games) })}</div><div class="stats-wrap"><table class="stats-table"><tr>${cols.map(c => `<th>${this.T(c)}</th>`).join("")}</tr>${rows}</table></div>`
+        : `<p class="muted">${this.T("stats_none")}</p>`) +
+      `<div class="acts"><button class="btn" data-act="stats_close">${this.T("close")}</button></div></div>`;
+    el.hidden = false;
+  }
+
+  async deleteRoom(id) {
+    if (this.delSure !== id) { this.delSure = id; this.renderRoomList(); return; }
+    this.delSure = null;
+    try {
+      const key = adminKey();
+      const r = await fetch(`${apiBase()}/api/games/${encodeURIComponent(id)}/delete`, { method: "POST",
+        headers: { "content-type": "application/json", ...(key ? { "x-admin-key": key } : {}) }, body: JSON.stringify({ token: deviceToken() }) });
+      this.showToast(this.T(r.ok ? "room_deleted" : r.status === 403 ? "del_refused" : "rooms_error"));
+      if (r.ok) { keepPasskey(id, ""); if (this.pick.id === id) this.pick = { id: null, seats: [] }; }
+    } catch { this.showToast(this.T("rooms_error")); }
+    this.loadRooms();
   }
 
   // Before the first move a child picks the colors of a seat on a small picture of the board,
@@ -247,7 +419,7 @@ class App {
   async pickRoomAnimal(id, i, a) {
     const r = Array.isArray(this.rooms) && this.rooms.find(x => x.id === id), p = r && r.players[i];
     if (!p || p.animal === a) return;
-    if (!/^\d{4}$/.test(this.pick.passkey || "")) { this.showToast(this.T("passkey_need"), true); return; }
+    if (!/^\d{4,6}$/.test(this.pick.passkey || "")) { this.showToast(this.T("passkey_need"), true); return; }
     try {
       const res = await fetch(`${apiBase()}/api/games/${encodeURIComponent(id)}/animal`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ seat: i, animal: a, passkey: this.pick.passkey }) });
@@ -263,7 +435,7 @@ class App {
   async pickRoomColor(id, i, c) {
     const r = Array.isArray(this.rooms) && this.rooms.find(x => x.id === id), p = r && r.players[i];
     if (!p || p.colors.includes(c)) return;
-    if (!/^\d{4}$/.test(this.pick.passkey || "")) { this.showToast(this.T("passkey_need"), true); return; }
+    if (!/^\d{4,6}$/.test(this.pick.passkey || "")) { this.showToast(this.T("passkey_need"), true); return; }
     const colors = r.mode === "two" ? [p.colors[p.colors.length - 1], c] : [c];   // the newest two
     try {
       const res = await fetch(`${apiBase()}/api/games/${encodeURIComponent(id)}/colors`, {
@@ -280,6 +452,17 @@ class App {
 
   setupAction(act, val) {
     if (act === "rooms_reload") { this.rooms = null; this.render(); this.loadRooms(); return; }
+    if (act === "mk_open") { this.openMake(); return; }
+    if (act === "mk_cancel") { this.make = null; this.render(); return; }
+    if (act === "mk_create") { this.makeRoom(); return; }
+    if (act === "room_stats") { this.showStats(val); return; }
+    if (act === "room_delete") { this.deleteRoom(val); return; }
+    if (act === "room_open") {                       // tap a room: its free names open (again: it closes)
+      this.delSure = null;
+      this.pick = this.pick.id === val ? { id: null, seats: [] } : { id: val, seats: [], passkey: passkeyOf(val) };
+      this.render();
+      return;
+    }
     if (act === "who") {
       const [id, i] = [val.split(":")[0], +val.split(":")[1]];
       if (this.pick.id !== id) this.pick = { id, seats: [], passkey: passkeyOf(id) };
@@ -292,7 +475,7 @@ class App {
     if (act === "room_animal") { const [id, i, a] = String(val).split(":"); this.pickRoomAnimal(id, +i, a); return; }
     if (act === "join") {
       if (!this.pick.seats.length) return;
-      if (!/^\d{4}$/.test(this.pick.passkey || "")) { this.showToast(this.T("passkey_need"), true); return; }
+      if (!/^\d{4,6}$/.test(this.pick.passkey || "")) { this.showToast(this.T("passkey_need"), true); return; }
       keepPasskey(this.pick.id, this.pick.passkey);
       this.startOnline(this.pick.id, [...this.pick.seats].sort());
       return;
@@ -1482,6 +1665,10 @@ function wire(app) {
   });
   document.addEventListener("click", e => {
     if (e.target.id === "info") { app.showInfo(false); return; }      // click beside the card closes it
+    if (e.target.closest("#stats")) {                                   // the room stats: Close, or beside the card
+      if (e.target.id === "stats" || e.target.closest("[data-act=stats_close]")) $("#stats").hidden = true;
+      return;
+    }
     if (e.target.closest("#confirm")) {
       const a = e.target.closest("[data-act]")?.dataset.act;
       if (a === "leave_yes") { app.askLeave(false); app.showSetup(); }
@@ -1534,10 +1721,13 @@ function wire(app) {
     else if (act === "copy_log") app.copyLog();
   });
   document.addEventListener("input", e => {
-    if (e.target.id === "pk") { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4); app.pick.passkey = e.target.value; }
+    if (e.target.id === "pk") { e.target.value = e.target.value.replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0)).replace(/\D/g, "").slice(0, 6); app.pick.passkey = e.target.value; }
+    else if (e.target.id === "rsearch") { app.search = e.target.value; app.renderRoomList(); }
+    else if (e.target.dataset.mk) app.makeInput(e.target);
   });
   document.addEventListener("change", e => {
     const act = e.target.dataset.act;
+    if (e.target.tagName === "SELECT" && e.target.dataset.mk) { app.makeChange(e.target); return; }
     if (act === "lang") app.setLang(e.target.value);
     else if (act === "speed" && Look.ANIM_SPEEDS[e.target.value]) {
       app.speed = e.target.value;

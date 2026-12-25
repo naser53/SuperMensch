@@ -73,6 +73,7 @@ server.on("upgrade", (req, sock, head) => {
   if (!m || !isGameId(m[1])) return refuse(404, "Not Found");
   const room = env.ROOM.object(m[1]);
   if (!room._load()) return refuse(404, "Not Found");
+  if (!env.LOBBY.object("lobby").setupOf(m[1])) return refuse(404, "Not Found");   // deleted, or hidden by the admin
   wss.handleUpgrade(req, sock, head, ws => {
     const s = new Socket(ws);
     room.accept(s);

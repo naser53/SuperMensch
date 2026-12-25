@@ -137,3 +137,95 @@ test("voice on the Linux server: the admin picks the mode; peer to peer, offers 
     a.ws.close(); b.ws.close();
   } finally { await s.stop(); }
 });
+
+// rooms by anyone (owner, 2026-12-25, issues 139 to 146)
+test("rooms by anyone: typed passkey, temporary players, delete by the maker, stats, play again in place, data reset", async () => {
+  const s = await start(fs.mkdtempSync(path.join(os.tmpdir(), "sm-")));
+  try {
+    const J = { "content-type": "application/json" };
+    const post = async (p, b, h = J) => { const r = await fetch(`${s.base}/api/${p}`, { method: "POST", headers: h, body: JSON.stringify(b) }); return { status: r.status, body: await r.json() }; };
+    const setup = { mode: "one", colors: 4, seats: [{ user: 1, colors: [0] }, { name: "Sara", colors: [1] }, { ai: true, colors: [2] }] };
+    assert.equal((await post("games", { name: "R", setup, token: "maker" })).status, 400);                    // no passkey
+    assert.equal((await post("games", { name: "R", setup, token: "maker", passkey: "123" })).status, 400);
+    assert.equal((await post("games", { name: "R", setup, passkey: "12345" })).status, 400);                  // no device token
+    const mk = (await post("games", { name: "R", setup, token: "maker", passkey: "12345" })).body;
+    assert.ok(mk.id);
+    let list = await (await fetch(`${s.base}/api/games?token=maker`)).json();
+    const r = list.find(g => g.id === mk.id);
+    assert.equal(r.mine, true);
+    assert.equal(r.players[1].name, "Sara");
+    assert.equal(r.players[1].temp, true);
+    assert.equal(r.passkey, undefined);
+    assert.equal((await (await fetch(`${s.base}/api/games?token=other`)).json())[0].mine, false);
+    // the temporary user is the room's, not one of the permanent users
+    const users = await (await fetch(`${s.base}/api/users`)).json();
+    assert.equal(users.length, 10);
+    assert.ok(!users.some(u => u.name === "Sara"));
+    assert.equal((await post("admin/uservoice", { id: r.players[1].user, on: true }, H)).status, 400);
+    // a player's room has no voice chat, even for a ticked permanent user
+    await post("admin/uservoice", { id: 1, on: true }, H);
+    const a = await open(s.port, mk.id, "12345", "ta", [0]);
+    assert.equal(a.state.voice.on, false);
+    assert.deepEqual(a.state.mine, [0]);
+    // a name in play is not offered to another browser; the same browser still sees it free
+    assert.deepEqual((await (await fetch(`${s.base}/api/games?token=tb`)).json())[0].held, [0]);
+    assert.deepEqual((await (await fetch(`${s.base}/api/games?token=ta`)).json())[0].held, []);
+    // stats: nothing played yet
+    let st = await (await fetch(`${s.base}/api/games/${mk.id}/stats`)).json();
+    assert.equal(st.games, 0);
+    // the admin adds a permanent user
+    assert.equal((await post("admin/adduser", { name: "Opa" }, H)).body.length, 11);
+    assert.equal((await post("admin/adduser", { name: "Opa" }, H)).status, 400);
+    // play to the end with both people on one device, then play again in the same room
+    const b = await open(s.port, mk.id, "12345", "tc", [1]);
+    a.ws.close(); b.ws.close();
+    const c = await open(s.port, mk.id, "12345", "td", [0, 1]);
+    let seq = c.state.events.length, view = c.state.game;
+    const msgs = [];
+    c.ws.on("message", d => msgs.push(JSON.parse(d)));
+    for (let k = 0; k < 3000; k++) {
+      const g = (await (await fetch(`${s.base}/api/games/${mk.id}`)).json());
+      if (g.view.over) break;
+      seq = g.events.length;
+      c.ws.send(JSON.stringify({ t: "move", seq, ev: { pick: k % (g.view.pending.options.length) } }));
+      for (let w = 0; w < 100 && !msgs.some(m => m.t === "events" && m.from === seq || m.t === "refused"); w++) await new Promise(ok => setTimeout(ok, 5));
+      msgs.length = 0;
+    }
+    const done = await (await fetch(`${s.base}/api/games/${mk.id}`)).json();
+    assert.equal(done.view.over, true);
+    st = await (await fetch(`${s.base}/api/games/${mk.id}/stats`)).json();
+    assert.equal(st.games, 1);
+    assert.deepEqual(st.players.map(p => p.name).sort(), ["Engine", "Sara", "user1"]);
+    assert.equal(st.players[0].rank, 1);
+    list = await (await fetch(`${s.base}/api/games`)).json();
+    assert.equal(list[0].over, true);                                   // a finished room stays on the list
+    c.ws.send(JSON.stringify({ t: "again" }));
+    for (let w = 0; w < 200 && !msgs.some(m => m.t === "again"); w++) await new Promise(ok => setTimeout(ok, 5));
+    assert.equal(msgs.find(m => m.t === "again").id, mk.id);           // the same room
+    const fresh = await (await fetch(`${s.base}/api/games/${mk.id}`)).json();
+    assert.equal(fresh.view.over, false);
+    assert.equal((await (await fetch(`${s.base}/api/games/${mk.id}/stats`)).json()).games, 1);   // the finished game stays
+    assert.equal((await (await fetch(`${s.base}/api/history`)).json()).length, 1);
+    c.ws.close();
+    // only the admin and the room's maker delete it
+    const mk2 = (await post("games", { name: "R2", setup: { mode: "one", colors: 4, seats: [{ user: 2, colors: [0] }, { ai: true, colors: [1] }] }, token: "maker", passkey: "4321" })).body;
+    assert.equal((await post(`games/${mk2.id}/delete`, { token: "other" })).status, 403);
+    assert.equal((await post(`games/${mk2.id}/delete`, { token: "maker" })).status, 200);
+    assert.equal((await fetch(`${s.base}/api/games/${mk2.id}`)).status, 404);
+    // the admin's data reset: hide keeps the files but shows nothing; wipe needs WIPE
+    assert.equal((await post("admin/reset", { mode: "hide" }, H)).body.rooms, 1);
+    assert.equal((await (await fetch(`${s.base}/api/games`)).json()).length, 0);
+    assert.equal((await fetch(`${s.base}/api/games/${mk.id}`)).status, 404);
+    assert.equal((await (await fetch(`${s.base}/api/history`)).json()).length, 0);
+    const fresh10 = await (await fetch(`${s.base}/api/users`)).json();
+    assert.equal(fresh10.length, 10);
+    assert.equal(fresh10[0].name, "user1");
+    assert.equal(fresh10[0].voice, false);
+    assert.equal((await post("admin/reset", { mode: "wipe" }, H)).status, 400);
+    assert.equal((await post("admin/reset", { mode: "wipe", confirm: "WIPE" }, H)).body.rooms, 1);
+    const dump = (await post("admin/export", {}, H)).body;
+    assert.equal(dump.lobby.games.length, 0);
+    assert.equal(dump.lobby.results.length, 0);
+    assert.equal(dump.lobby.users.length, 10);
+  } finally { await s.stop(); }
+});
