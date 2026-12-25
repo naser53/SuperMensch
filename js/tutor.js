@@ -50,9 +50,16 @@ export const LESSONS = [
   L("opp_wall", "opp", "wall", walls), L("opp_castle", "opp", "castle", castles), L("opp_tunnel", "opp", "tunnel", tunnels),
   L("opp_rank", "opp", "ranks", ranks), L("opp_hunter", "opp", "hunter", two),
   L("can_wall", "can", "wall", walls), L("can_castle", "can", "castle", castles),
+  L("first_rooms", "first", null, null), L("first_search", "first", null, null), L("first_new", "first", null, null),
+  L("first_passkey", "first", null, null), L("first_colors", "first", null, null),
 ];
 const BY_KEY = new Map(LESSONS.map(l => [l.key, l]));
-const GROUPS = ["start", "move", "walls", "ranks", "tunnel", "opp", "can"];
+const GROUPS = ["first", "start", "move", "walls", "ranks", "tunnel", "opp", "can"];
+// the first page (#153): which lesson, on which part, while that part shows; in this order
+const FIRST = [
+  ["first_colors", ".mini-board"], ["first_new", ".make .mk-seat"], ["first_passkey", '.make [data-mk="passkey"]'],
+  ["first_rooms", "#roomlist .room-name"], ["first_search", "#rsearch"],
+];
 const CARDS = ["wall", "castle", "tunnel", "ranks", "hunter", "card", "double", "gift_six", "capture"];
 // an opponent's lesson stays away once its own lesson is understood
 const OWN_OF = { opp_wall: "wall_own", opp_castle: "castle_own", opp_tunnel: "tunnel", opp_rank: "general", opp_hunter: "hunter" };
@@ -84,6 +91,7 @@ export class Tutor {
     this.bubble = null;            // { key, anchor, el, ... } the open bubble
     this.helpOn = false;
     this.queue = [];               // lessons waiting for a move to land: { key, anchor, at, opp }
+    this.pageSnooze = {};          // first-page lessons closed without «Got it»: not again on this visit
     this.newGame();
     this.lastCheck = 0;
   }
@@ -137,6 +145,7 @@ export class Tutor {
 
   allowed(key) {
     const g = this.app.game, l = BY_KEY.get(key);
+    if (l && l.group === "first") return !this.store.seen[key] && !this.store.off && !this.pageSnooze[key];
     if (!g || !l || this.store.seen[key]) return false;
     if (l.need && !l.need(g)) return false;
     if (this.snooze[key] !== undefined && g.turnNo < this.snooze[key]) return false;
@@ -155,6 +164,7 @@ export class Tutor {
 
   check(now) {
     const app = this.app, g = app.game;
+    if (!g) { this.checkFirstPage(); return; }
     if (!g || this.store.off || app.rp || this.helpOn || this.card || this.list || this.intro) return;
     if (this.bubble) {
       // the decision moved on under an open bubble of the player's own: closed without «Got it»
@@ -177,6 +187,25 @@ export class Tutor {
     this.cache = { sig };
     const found = this.detect(dec).find(x => this.allowed(x.key));
     if (found) this.show({ ...found, dec });
+  }
+
+  // The first page (#153): the room list and the search, then the new room's form and its passkey,
+  // then the colors of a picked name. One bubble at a time; the next comes once it is closed.
+  checkFirstPage() {
+    const setup = document.querySelector("#setup");
+    if (this.store.off || this.intro || this.card || this.list) return;
+    if (this.bubble) {
+      if (!this.bubble.first || !setup || setup.hidden || !this.where(this.bubble.anchor)) this.hide(true);
+      return;
+    }
+    if (!setup || setup.hidden || !Array.isArray(this.app.rooms)) return;   // the rooms first
+    for (const [key, el] of FIRST) {
+      if (!this.allowed(key)) continue;
+      const e = document.querySelector(el);
+      if (!e || !e.getBoundingClientRect().width) continue;
+      this.show({ key, anchor: { el }, first: true });
+      return;
+    }
   }
 
   turnKey() { const g = this.app.game; return `${g.turnNo}:${g.turn}`; }
@@ -367,7 +396,7 @@ export class Tutor {
     const rings = (item.rings || []).map(() => { const r = document.createElement("div"); r.className = "tu-ring"; return r; });
     this.root.append(spot, ...rings, el);
     this.bubble = { ...item, el, spot, ringEls: rings, until: item.opp ? performance.now() + (item.auto || OPP_MS) : 0 };
-    if (!item.opp) this.turnShown = this.turnKey();
+    if (!item.opp && g) this.turnShown = this.turnKey();
     this.place();
     if (g) app.render();
   }
@@ -380,6 +409,7 @@ export class Tutor {
     this.bubble = null;
     const g = this.app.game;
     if (gotIt) { this.store.seen[b.key] = true; this.save(); }
+    else if (b.first) this.pageSnooze[b.key] = true;
     else if (snooze && g) this.snooze[b.key] = g.turnNo + SNOOZE_TURNS;
     if (b.opp && !gotIt && g) this.store.seen[b.key] = true;    // an opponent's lesson is shown once
     if (b.opp) this.save();
@@ -395,7 +425,8 @@ export class Tutor {
       if (!e) return null;
       const r = e.getBoundingClientRect();
       if (!r.width) return null;
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.max(r.width, r.height) / 2 + 8 };
+      // a part of the page: a rounded box round it, not a circle (a wide box would make a huge one)
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.height / 2 + 6, w: r.width / 2 + 6 };
     }
     if (anchor.at) return { x: anchor.at[0], y: anchor.at[1], r: 0 };
     return null;
@@ -408,9 +439,11 @@ export class Tutor {
       const w = this.where(b.anchor);
       const vw = innerWidth, vh = innerHeight;
       if (w && w.r) {
+        const hw = w.w || w.r;
         b.spot.style.display = "";
-        b.spot.style.left = `${w.x - w.r}px`; b.spot.style.top = `${w.y - w.r}px`;
-        b.spot.style.width = b.spot.style.height = `${2 * w.r}px`;
+        b.spot.style.left = `${w.x - hw}px`; b.spot.style.top = `${w.y - w.r}px`;
+        b.spot.style.width = `${2 * hw}px`; b.spot.style.height = `${2 * w.r}px`;
+        b.spot.style.borderRadius = w.w ? "14px" : "50%";
       } else b.spot.style.display = "none";
       (b.rings || []).forEach((a, k) => {
         const s = this.app.board.screenOf({ field: a }), el = b.ringEls[k];

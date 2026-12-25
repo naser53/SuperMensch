@@ -964,5 +964,9 @@ artifact DukyKi8DA3xtvCYKiDUVyT). Code: `js/tutor.js` (`Tutor`, one per page, `A
   no lasting account).
 * **Short intro** (#152): five cards with a small picture each, the first time this device opens a
   game as a player (the one-color game: the first card and «every 6 throws again»).
+* **First page** (#153): one bubble at a time for the room list, the search, a new room's players and
+  its passkey, and the colors of a picked name (`FIRST`, `Tutor.checkFirstPage`); closed without «Got
+  it», it stays away until the page is opened again. A part of the page gets a rounded box as its
+  spotlight, the board a circle.
 * `Board3D.screenOf(what)` gives where a piece, hunter, field, run of fields, nest, yard or the dice
   are on the screen; the spotlight and the bubble follow it every 40 ms (the camera may turn).
