@@ -486,12 +486,17 @@ export class Lobby extends StoredObject {
   //           caller removes them with the ids returned, every room there was); user1 .. user10 are made again
   //   "hide"  everything stays in the files but is shown nowhere: rooms, finished games and users
   //           are marked hidden; new user1 .. user10 are made for the game to go on
-  // The admin's settings (colors, rules, voice switch ...) stay in both. Returns the rooms' ids.
+  //   "rooms" every room and finished game is gone for good, with the rooms' temporary players; the
+  //           permanent players stay as they are (names, voice ticks, animal heads) (#160)
+  // The admin's settings (colors, rules, voice switch ...) stay in all three. Returns the rooms' ids.
   reset(mode) {
-    if (!["wipe", "hide"].includes(mode)) throw new Error("bad reset mode");
+    if (!["wipe", "hide", "rooms"].includes(mode)) throw new Error("bad reset mode");
     const ids = this.sql.exec(`SELECT id FROM games`).toArray().map(r => r.id);
     if (mode === "wipe") for (const t of ["games", "results", "users"]) this.sql.exec(`DELETE FROM ${t}`);
-    else for (const t of ["games", "results", "users"]) this.sql.exec(`UPDATE ${t} SET hidden = 1`);
+    else if (mode === "rooms") {
+      for (const t of ["games", "results"]) this.sql.exec(`DELETE FROM ${t}`);
+      this.sql.exec(`DELETE FROM users WHERE room IS NOT NULL`);
+    } else for (const t of ["games", "results", "users"]) this.sql.exec(`UPDATE ${t} SET hidden = 1`);
     this._seed();
     return ids;
   }

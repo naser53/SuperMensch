@@ -7,6 +7,7 @@ import { Table, fingerprint } from "../js/table.js";
 import { mulberry32, TUN } from "../js/engine.js";
 import { Config } from "../js/config.js";
 import { ADMIN_STR } from "../js/admin-strings.js";
+import { RULE_HELP } from "../js/rule-help.js";
 import { LANGS } from "../js/i18n.js";
 
 const users = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: `user${i + 1}` }));
@@ -487,4 +488,9 @@ test("room stats: points, tunnel, hits made and taken, generals and marshals, ra
   const tie = roomStats([[{ name: "a", isAi: false, points: 5, place: 0, tunnel: false, hit: 0, hits: 0, generals: 0, marshals: 0 },
     { name: "b", isAi: false, points: 5, place: 0, tunnel: true, hit: 0, hits: 0, generals: 0, marshals: 0 }]]);
   assert.deepEqual(tie.map(s => s.rank), [1, 1]);
+});
+
+test("every admin rule has its (i) explanation in every language (#161)", () => {
+  for (const l of LANGS) for (const r of Config.RULES) assert.ok(RULE_HELP[l] && RULE_HELP[l][r.key], `${l} ${r.key}`);
+  for (const l of LANGS) assert.deepEqual(Object.keys(RULE_HELP[l]).sort(), Config.RULES.map(r => r.key).sort());
 });
