@@ -36,7 +36,7 @@ function applyLang() {
   document.querySelectorAll("[data-t]").forEach(x => { x.textContent = T(x.dataset.t); });
   document.querySelectorAll("[data-th]").forEach(x => { x.innerHTML = T(x.dataset.th); });
   document.querySelectorAll("[data-tp]").forEach(x => { x.placeholder = T(x.dataset.tp); });
-  const b = $("#gColors").value || "6";
+  const b = $("#gColors").value || "4";
   $("#gColors").innerHTML = [4, 6, 8].map(n => `<option value="${n}" ${String(n) === b ? "selected" : ""}>${E("n_colors", { n: N(n) })}</option>`).join("");
 }
 $("#lang").innerHTML = LANGS.map(l => `<option value="${l}">${LANG_NAMES[l]}</option>`).join("");
@@ -179,8 +179,8 @@ $("#pointsBtn").onclick = async () => {
 $("#colorsReset").onclick = () => document.querySelectorAll(".colors [data-def]").forEach(x => setColor(x, x.dataset.def));
 
 // the game rules for the whole server (Config.RULES; server/core.js cleanRules): a row per rule, one box
-// for every board where the boards' defaults differ (6, 8, 4 colors), else one box for all
-const BOARDS = [6, 8, 4];
+// for every board where the boards' defaults differ (4, 6, 8 colors), else one box for all
+const BOARDS = [4, 6, 8];
 let rulesInfo = null;
 const ruleText = (r, v) => (r.kind === "list" ? v.join(", ") : String(v));
 const ruleBox = (r, where, value, def) => {
@@ -278,6 +278,7 @@ function seatRows() {
 for (const id of ["#gColors", "#gMode", "#gN"]) $(id).onchange = seatRows;
 const corrShown = () => { $("#gCorr").disabled = $("#gColors").value === "4"; if ($("#gCorr").disabled) $("#gCorr").value = "10"; };
 $("#gColors").addEventListener("change", corrShown);
+corrShown();
 // the computer's level follows the dice level (owner, 2026-11-07); it can still be set apart
 $("#gLevel").addEventListener("change", () => { $("#gEngine").value = { difficult: "hard" }[$("#gLevel").value] || $("#gLevel").value; });
 

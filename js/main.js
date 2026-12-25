@@ -231,7 +231,7 @@ class App {
   // Anyone makes a room: its name, the board, the players (permanent users of the admin, new names
   // typed here, the computer) and a passkey of 4 to 6 digits they choose and tell the players.
   async openMake() {
-    this.make = { name: "", colors: 6, corridor: 10, mode: "two", level: "beginner", engine: "beginner", n: 2,
+    this.make = { name: "", colors: 4, corridor: 10, mode: "two", level: "beginner", engine: "beginner", n: 2,
       seats: [{ kind: "user" }, { kind: "ai" }], passkey: "", err: "", users: null, busy: false };
     this.render();
     try {
@@ -252,7 +252,7 @@ class App {
     const sel = (field, opts) => `<select data-mk="${field}">${opts}</select>`;
     let h = `<div class="make"><h2>${this.T("mk_title")}</h2>`;
     h += `<div class="mk-row"><label>${this.T("mk_name")} <input data-mk="name" maxlength="24" value="${esc(m.name)}" placeholder="${this.T("mk_name_ph")}"></label></div>`;
-    h += `<div class="mk-row"><label>${this.T("mk_board")} ${sel("colors", [6, 8, 4].map(n => opt(n, m.colors, this.T("board" + n))).join(""))}</label>` +
+    h += `<div class="mk-row"><label>${this.T("mk_board")} ${sel("colors", [4, 6, 8].map(n => opt(n, m.colors, this.T("board" + n))).join(""))}</label>` +
       (m.colors !== 4 ? `<label>${this.T("corridor")} ${sel("corridor", [10, 14].map(n => opt(n, m.corridor, this.T("corridor_n", { n: num(this.lang, n) }))).join(""))}</label>` : "") + "</div>";
     h += `<div class="mk-row"><label>${this.T("game_type")} ${sel("mode", opt("two", m.mode, this.T("mode_two")) + opt("one", m.mode, this.T("mode_one")))}</label>` +
       `<label>${this.T("dice_level")} ${sel("level", ["beginner", "intermediate", "difficult"].map(v => opt(v, m.level, this.T("level_" + v))).join(""))}</label></div>`;
