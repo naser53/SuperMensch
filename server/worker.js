@@ -10,6 +10,7 @@ import { StoredObject } from "./stored.js";
 import { Config } from "../js/config.js";
 import { PasskeyGate, ROOMS_PER_CREATOR, Room, USERS, checkSetup, claimSeats, cleanName, cleanPasskey, cleanRules, isGameId, newGameId, newPasskey, roomStats, rulesFor } from "./core.js";
 import { adminApi } from "./admin.js";
+import { practice } from "./practice.js";
 import { cleanId, iceFor, relayReady, sfu, voiceCan, voiceMode, voiceReady, VOICE_MODES } from "./voice.js";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -60,6 +61,7 @@ async function api(req, env, url) {
   const adminOk = !!env.ADMIN_KEY && req.headers.get("x-admin-key") === env.ADMIN_KEY;
 
   if (parts[0] === "users" && req.method === "GET") return json(await lobby.users());
+  if (parts[0] === "practice" && req.method === "POST") return json(practice(body && body.scene, (body && body.picks) || []));   // the guide's scenes; nothing is stored
   // the server-wide settings every game page reads: the admin's piece and board colors (null = default)
   const settings = async () => ({ colors: await lobby.colors(), board: await lobby.board(), rings: await lobby.rings(), hunter: await lobby.hunter(), headAngle: await lobby.headAngle(), points: await lobby.points(), headring: await lobby.headring(), rankrings: await lobby.rankrings(),
     voice: { on: await lobby.voiceOn(), ready: voiceReady(env), relay: relayReady(env), chosen: await lobby.voiceMode(), mode: voiceMode(env, await lobby.voiceMode()) },

@@ -4,6 +4,14 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.8.0 (2026-12-25)
+
+* Practice scenes in the in-game guide (issue #154, owner's tutorial doc): nine small positions with
+  known dice (coming out, splitting two dice, capturing, pair, wall, castle, general, tunnel, hunter), at the
+  top of the lesson list. A bar says what to do; at the end «again» or «next scene». A scene opens over
+  the page, so a game that is going on is not touched, and nothing is stored on the server
+  (`POST /api/practice`). The first page has a "?" button too, which opens the lesson list.
+
 ## v3.7.2 (2026-12-25)
 
 * In-game guide on the first page (issue #153, owner's tutorial doc): bubbles for the room list,

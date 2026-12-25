@@ -9,6 +9,8 @@ export const COLOR_NAMES = {
 
 export const STR = {
   en: {
+    practice_you: "You",
+    practice_rival: "Rival",
     speaker_on: "Speaker mode is on (loud): tap for normal",
     speaker_off: "Normal sound: tap for speaker mode (loud)",
     mic_off: "Voice chat: tap to talk",
@@ -316,6 +318,8 @@ export const STR = {
     lang_label: "Language",
   },
   fa: {
+    practice_you: "تو",
+    practice_rival: "حریف",
     speaker_on: "حالت اسپیکر روشن است (بلند): برای حالت معمولی بزنید",
     speaker_off: "صدای معمولی: برای حالت اسپیکر (بلند) بزنید",
     mic_off: "چت صوتی: برای حرف زدن بزنید",
@@ -623,6 +627,8 @@ export const STR = {
     lang_label: "زبان",
   },
   de: {
+    practice_you: "Du",
+    practice_rival: "Gegner",
     speaker_on: "Lautsprecher an (laut): tippen für normal",
     speaker_off: "Normaler Ton: tippen für Lautsprecher (laut)",
     mic_off: "Sprachchat: tippen zum Sprechen",

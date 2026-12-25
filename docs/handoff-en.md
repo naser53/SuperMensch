@@ -502,6 +502,7 @@ the fingerprint.
 | `tests/rules.test.mjs` | 37 rule tests (`node:test`) |
 | `tests/table.test.mjs` | Table tests: events rebuild the same game |
 | `server/` | v2 online server (section 12) |
+| `server/practice.js`, `tests/practice.test.mjs` | The guide's practice scenes and their tests (section 12.6) |
 | `tests/server.test.mjs` | Server logic tests |
 | `tests/golden.mjs`, `tests/golden.json` | Fingerprints of fixed games (regression) |
 | `tests/simulate.mjs` | Computer-vs-computer games |
@@ -926,7 +927,7 @@ also ran on Cloudflare from the same code; the owner left Cloudflare then, and e
   result and user hidden (kept in the files, shown nowhere; their pages are closed), `wipe` deletes them and
   the rooms' files (needs `confirm: "WIPE"` and a second press). Both make user1 .. user10 again and keep the
   admin's settings.
-### 12.6 The in-game guide (v3.7.0; owner, 2026-12-25; issues #147 to #152)
+### 12.6 The in-game guide (v3.7.0; owner, 2026-12-25; issues #147 to #154)
 The texts and the behaviour come from the owner's tutorial doc «مفاد آموزش سوپرمنش» (claude.ai
 artifact DukyKi8DA3xtvCYKiDUVyT). Code: `js/tutor.js` (`Tutor`, one per page, `App.tutor`), texts in
 `js/tutor-strings.js` (fa, en, de; numbers in `{braces}` come from the room's rules, `Tutor.params`).
@@ -968,5 +969,14 @@ artifact DukyKi8DA3xtvCYKiDUVyT). Code: `js/tutor.js` (`Tutor`, one per page, `A
   its passkey, and the colors of a picked name (`FIRST`, `Tutor.checkFirstPage`); closed without «Got
   it», it stays away until the page is opened again. A part of the page gets a rounded box as its
   spotlight, the board a circle.
+* **Practice scenes** (#154, v3.8.0): nine positions with known dice (`SCENES` in `server/practice.js`:
+  out, split, hit, pair, wall, castle, general, tunnel, hunter), at the top of the lesson list (not in a
+  one-color game; the first page's "?" button opens the list too). The rules stay on the server and
+  nothing is stored: `POST /api/practice {scene, picks}` builds the scene again and plays every pick made
+  so far; the answer is a room's state or its new events with frames, and `status` (go, done, fail).
+  The scene runs in a frame over the page (`Tutor.openPractice`, `?practice=<n>`,
+  `App.startPractice`), so a live game behind it is untouched. A bar says what to do, a card at the end
+  offers «again» and «next scene». Most scenes give the player a piece of each color on the track, because
+  with one color there only one die is played. `tests/practice.test.mjs` solves every scene: run it after a rule change.
 * `Board3D.screenOf(what)` gives where a piece, hunter, field, run of fields, nest, yard or the dice
   are on the screen; the spotlight and the bubble follow it every 40 ms (the camera may turn).

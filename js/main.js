@@ -140,6 +140,7 @@ class App {
   // Leaving a running game for the menu asks first; a finished game just goes.
   askLeave(open) {
     let el = $("#confirm");
+    if (open && this.practice) { this.tutor.leavePractice(); return; }
     if (open && (!this.game || this.game.over)) { this.showSetup(); return; }
     this.confirming = open;
     if (!open) { if (el) el.hidden = true; return; }
@@ -169,7 +170,7 @@ class App {
     const el = $("#setup");
     el.dir = this.rtl ? "rtl" : "ltr";
     let h = `<div class="card"><div class="top"><div><h1>${this.T("title")}</h1>
-      <div class="muted">${this.T("subtitle")} · v${VERSION}</div></div>${this.langSelect()}</div>`;
+      <div class="muted">${this.T("subtitle")} · v${VERSION}</div></div><div class="top-tools"><button class="btn tu-first-help" data-act="guide" title="${esc(this.tutor.text("help"))}" aria-label="${esc(this.tutor.text("help"))}"><b>?</b></button>${this.langSelect()}</div></div>`;
     h += `<div class="room-bar"><input id="rsearch" type="search" placeholder="${this.T("search_ph")}" value="${esc(this.search || "")}" autocomplete="off">` +
       (this.make ? "" : `<button class="btn primary" data-act="mk_open">＋ ${this.T("new_room")}</button>`) + "</div>";
     if (this.make) h += this.makeHtml();
@@ -454,6 +455,7 @@ class App {
 
   setupAction(act, val) {
     if (act === "rooms_reload") { this.rooms = null; this.render(); this.loadRooms(); return; }
+    if (act === "guide") { this.tutor.hide(true); this.tutor.openList(); return; }   // lessons and practice scenes
     if (act === "mk_open") { this.openMake(); return; }
     if (act === "mk_cancel") { this.make = null; this.render(); return; }
     if (act === "mk_create") { this.makeRoom(); return; }
@@ -592,6 +594,7 @@ class App {
     RollDie.mount(el);
     drop.innerHTML = list;
     drop.hidden = !list;
+    if (this.practice && this.practice.status !== "go") hint = "";   // the scene is over: no hint for a move that will not come
     this.showToast(hint, this.scoresMode);
     $("#stage").classList.toggle("has-drop", !!list);
     if (hunterPick) this.board.hunterChoice(...hunterPick);
@@ -633,6 +636,7 @@ class App {
 
   // view, scores, info, debug, language, computer speed, menu
   toolsHtml() {
+    if (this.practice) return "";                     // a practice scene has only its own bar (js/tutor.js)
     return this.micHtml() + `<button class="btn rb-btn icon hud-btn tu-help-btn${this.tutor.helpOn ? " on" : ""}" data-act="help" title="${esc(this.tutor.text("help"))}" aria-pressed="${this.tutor.helpOn}"><b>?</b></button>` + `<button class="btn rb-btn icon hud-btn${this.scoresMode ? " on" : ""}" data-act="scores" title="${this.T("scores")}" aria-pressed="${!!this.scoresMode}">${ICON.star}</button>` +
       `<button class="btn rb-btn icon hud-btn${this.hudOpen ? " on" : ""}" data-act="hud" aria-expanded="${!!this.hudOpen}" title="${this.T("menu")}">${ICON.menu}</button>` +
       `<div class="hudpop" ${this.hudOpen ? "" : "hidden"}>` + this.drawerHtml() + "</div>";
@@ -1292,6 +1296,49 @@ class App {
     this.flashBanner(this.T(key), null, null, document.querySelector(".mic-btn") || document.querySelector(".rb-tools"), 3500);
   }
 
+  // A practice scene of the guide (issue #154): the same game page, but the server only answers each
+  // pick (POST /api/practice) and stores nothing. The object in place of the WebSocket keeps the picks.
+  startPractice(k) {
+    const o = this.online = { id: "practice", seats: [0], remote: new Set(), queue: [], sent: null, fp: null, ws: null };
+    this.practice = { scene: k, status: "go", shown: false };
+    $("#setup").hidden = true;
+    document.body.classList.add("practice");
+    let picks = [];
+    const ask = async body => {
+      try {
+        const r = await fetch(`${apiBase()}/api/practice`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+        if (!r.ok) throw new Error(r.status);
+        return await r.json();
+      } catch { return null; }
+    };
+    o.ws = { readyState: 1, close() {}, send: async text => {
+      const m = JSON.parse(text), pr = this.practice;
+      if (m.t !== "hello" && m.t !== "move") return;
+      const next = m.t === "move" ? [...picks, m.ev.pick] : [];
+      const d = await ask({ scene: pr.scene, picks: next });
+      if (pr !== this.practice) return;                        // another scene was opened meanwhile
+      if (!d) {                                                // no answer: the same pick may be made again
+        o.sent = null;
+        if (this.game) { this.resetSelection(this.game.pending); this.render(); }
+        this.tutor.practiceError();
+        return;
+      }
+      picks = next;
+      pr.status = d.status; pr.key = d.key; pr.scenes = d.scenes;
+      if (m.t === "hello") this.onServer({ t: "state", name: "", setup: d.setup, events: d.events, game: d.game });
+      else this.onServer({ t: "events", from: d.from, events: d.events, frames: d.frames });
+      this.tutor.practiceBar();
+    } };
+    this.hello();
+  }
+
+  // another scene, or the same one again
+  practiceScene(k) {
+    this.practice = { scene: k, status: "go", shown: false };
+    this.hold = null;
+    this.onServer({ t: "recolor" });
+  }
+
   connect() {
     const o = this.online;
     o.fresh = true;                          // a new connection: the server knows no voice of this device yet
@@ -1771,6 +1818,7 @@ async function main() {
   wire(app);
   app.setLang(app.lang);
   const q = new URLSearchParams(location.search);       // an online game: play?game=K7QX-42&seats=0,2
+  if (q.get("practice")) { app.startPractice(Math.max(0, (+q.get("practice") || 1) - 1)); return; }   // ?practice=3: a scene of the guide
   app.loadRooms();
   if (q.get("game")) app.startOnline(q.get("game").toUpperCase(), (q.get("seats") || "").split(",").filter(x => x !== "").map(Number));
 }
