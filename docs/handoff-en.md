@@ -697,7 +697,7 @@ earlier sketch (browser dice, PINs).
   `GameRoom.setEngine`, Lobby `updateSetup`); the game goes on, the next computer move uses the new level.
   **Game rules** (owner, 2026-11-06; v3.2.10): the admin page's "Game rules" section sets the rule values of
   `js/config.js` for the whole server (not per room yet). `Config.RULES` lists what may be set (kind, range,
-  label; `board: true` for values whose defaults differ per board, set for 6, 8 and 4 colors). Not there: the
+  label; `board: true` for values whose defaults differ per board, set for 4, 6 and 8 colors). Not there: the
   board itself (colors, corridor length, pieces, nest) and the dice level. `POST /api/admin/rules {rules?}`
   (`cleanRules` in `server/core.js` checks every value and drops those equal to the default; Lobby
   `settings` key `rules` = `{ all, 6, 8, 4 }`). Each rule has an (i) button (v3.9.0, #161): it opens a row under

@@ -4,6 +4,11 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.9.1 (2026-12-25)
+
+* A new room lists the boards as 4, 6, 8 colors and starts with 4 colors (#167); it was 6, 8, 4 with 6.
+  The admin page does the same (its new-room form and the columns of the rules).
+
 ## v3.9.0 (2026-12-25)
 
 * Admin page, Rooms tab, "Reset the data": a third choice wipes every room, game and result for good
