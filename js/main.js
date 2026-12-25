@@ -8,6 +8,7 @@ import { boardFor } from "./boards.js";
 import { sound } from "./sound.js";
 import { Voice } from "./voice.js";
 import { RollDie } from "./rolldie.js";
+import { Tutor } from "./tutor.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -91,6 +92,7 @@ class App {
     $("#stage").appendChild(toast);
     this.toast = toast;
     this.toastHtml = "";
+    this.tutor = new Tutor(this);                       // the in-game guide (js/tutor.js)
     setInterval(() => this.tick(), 40);
     window.addEventListener("keydown", e => {
       if (this.rp && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { this.replayStep(e.key === "ArrowLeft" ? -1 : 1); return; }
@@ -567,7 +569,7 @@ class App {
       const two = g.mode === "two";
       acts = `<button class="btn rb-roll" ${pre.roll || "disabled"}>${ICON.die}<span>${this.T("roll_short")}</span></button>` +
         `<button class="btn rb-retry sat" style="--slot:0" ${pre.retry || `disabled title="${this.T("retry")}" aria-label="${this.T("retry")}"`}>${ICON.retry}</button>` +
-        (two ? btn(`${pre.card || "disabled"} data-n="${g.cards[g.turn]}" style="--slot:1"`, this.T("card_short", { n: g.cards[g.turn] }), "pre sat", ICON.card) : "") +
+        (two ? btn(`${pre.card || "disabled"} data-n="${g.cards[g.turn]}" style="--slot:1"`, this.T("card_short", { n: g.cards[g.turn] }), "pre sat rb-card", ICON.card) : "") +
         (two && g.cfg.break_decl_on && SHOW_BREAK_BTN ? btn(pre.brk || "disabled", this.T("break_short"), "pre", ICON.castle) : "") +
         (g.cfg.tunnels_on ? p.colors.map((c, k) => {
           const n = pre.tun ? pre.tun[c] || 0 : 0;
@@ -594,6 +596,7 @@ class App {
     $("#stage").classList.toggle("has-drop", !!list);
     if (hunterPick) this.board.hunterChoice(...hunterPick);
     else this.board.hunterChoice(null);
+    this.tutor.rendered();
     // with the Tunnels list open, every tunnel that can be declared is drawn in its piece's color
     this.board.tunnelCands = human && dec.kind === "pre_roll" && this.tunnelOpen !== null && this.tunnelOpen !== undefined
       ? dec.options.map(o => o.payload).filter(pl => Array.isArray(pl) && pl[0] === "tunnel" && pl[1] === this.tunnelOpen) : [];
@@ -606,7 +609,7 @@ class App {
     this.syncDice(dec, human);
     this.board.sync(shown, this.sel && this.sel.piece);
     this.board.showTargets(this.sel && this.sel.piece && human && dec.kind === "play" ? this.pieceTargets() : []);
-    this.board.preview(null);
+    this.board.preview(human && dec.kind === "play" ? this.tutor.preview : null);   // the guide's «Show me»
   }
 
   // one chip per player: colors, name, score, cards left, stuck / place
@@ -630,7 +633,7 @@ class App {
 
   // view, scores, info, debug, language, computer speed, menu
   toolsHtml() {
-    return this.micHtml() + `<button class="btn rb-btn icon hud-btn${this.scoresMode ? " on" : ""}" data-act="scores" title="${this.T("scores")}" aria-pressed="${!!this.scoresMode}">${ICON.star}</button>` +
+    return this.micHtml() + `<button class="btn rb-btn icon hud-btn tu-help-btn${this.tutor.helpOn ? " on" : ""}" data-act="help" title="${esc(this.tutor.text("help"))}" aria-pressed="${this.tutor.helpOn}"><b>?</b></button>` + `<button class="btn rb-btn icon hud-btn${this.scoresMode ? " on" : ""}" data-act="scores" title="${this.T("scores")}" aria-pressed="${!!this.scoresMode}">${ICON.star}</button>` +
       `<button class="btn rb-btn icon hud-btn${this.hudOpen ? " on" : ""}" data-act="hud" aria-expanded="${!!this.hudOpen}" title="${this.T("menu")}">${ICON.menu}</button>` +
       `<div class="hudpop" ${this.hudOpen ? "" : "hidden"}>` + this.drawerHtml() + "</div>";
   }
@@ -967,6 +970,7 @@ class App {
         if (b) { this.board.forbidStructure(shown, b, ev); return; }
       }
     this.board.forbid(ev);
+    if (sel.dec) this.tutor.onForbid(pc, dieIdx.map(di => sel.dec.dice[di]));
   }
 
   // A short message at the top for 2 s, then it fades.
@@ -1056,7 +1060,7 @@ class App {
       this.keptIdx = this.keptDice(dec.dice, opt.payload[1]);
     }
     g.noMove = null;
-    const earned = g.state.earned.map(r => r.slice()), logFrom = g.log.length;
+    const earned = g.state.earned.map(r => r.slice()), logFrom = g.log.length, before = g.state;
     this.table.apply(item.ev, item.frame);
     this.throwBanners(logFrom);
     // a throw with no move followed at once by the next player's throw (a stuck player throws
@@ -1073,6 +1077,7 @@ class App {
     if (entries && entries.length) end = this.board.animateSteps(entries, this.hop());
     this.scorePops(earned, entries, end);
     this.checkNests(end);
+    this.tutor.afterMove(dec, opt, before, entries, end);
     if (g.over && !this.fireworksDone) {     // the game is over: fireworks once the last move has landed
       this.fireworksDone = true;
       const w = g.places[0];                   // the winner: fireworks in the first color, the pieces in a wave
@@ -1091,6 +1096,7 @@ class App {
   // The hunter enters by clicking the gate of its completed color (then: which direction).
   boardClick(hit, ev) {
     const g = this.game, sel = this.sel;
+    if (g && this.tutor.helpOn) return;              // "?": the guide's layer explains taps, nothing is played
     if (this.busy() || this.rp || (this.online && this.online.debugBy && this.online.debugBy.length)) return;
     if (g && hit && hit.die !== undefined) { this.dieClick(hit, ev); return; }
     if (g && hit && hit.tunnel && g.pending && g.pending.kind === "pre_roll" && !g.players[g.turn].isAi) {   // a tap on a drawn tunnel declares it
@@ -1416,7 +1422,9 @@ class App {
     const me = this.game.players[o.seats[0]];
     if (me) this.board.fitView(me.colors);
     this.nextAi = performance.now() + this.delay;
+    this.tutor.newGame();
     this.render();
+    if (o.seats.length) this.tutor.maybeIntro();       // the short intro, the first time on this device
   }
 
   // a move of this device: send it, and show it when the server sends it back to everybody
@@ -1653,6 +1661,7 @@ class App {
       if (g) this.render();
     }
     if (this.online) { if (this.rp) this.replayTick(); else this.nextEvent(); }
+    if (g) this.tutor.tick();
   }
 }
 
@@ -1687,7 +1696,7 @@ function wire(app) {
     if (b.dataset.act === "mic") { if (app.voice) app.voice.toggleMic(); return; }
     if (b.dataset.act === "speaker") { if (app.voice) app.voice.toggleSpeaker(); return; }
     if (b.dataset.act === "vquiet") { if (app.voice) app.voice.toggleQuiet(+b.dataset.val); return; }
-    if (app.scoresMode && !["scores", "info", "info_close", "menu", "sound", "hud"].includes(b.dataset.act)) return;
+    if (app.scoresMode && !["scores", "info", "info_close", "menu", "sound", "hud", "help"].includes(b.dataset.act)) return;
     if (app.rp && (b.dataset.pay !== undefined || b.dataset.opt !== undefined)) return;
     if (b.dataset.pay !== undefined) {
       app.choose(g.pending.options.find(o => String(o.payload) === b.dataset.pay));
@@ -1709,6 +1718,7 @@ function wire(app) {
     else if (act === "menu") { app.hudOpen = false; app.askLeave(true); }
     else if (act === "again") app.playAgain();
     else if (act === "hud") { app.hudOpen = !app.hudOpen; app.render(); }
+    else if (act === "help") app.tutor.toggleHelp();
     else if (act === "sound") { app.sound = !app.sound; sound.setOn(app.sound); app.persist(); app.render(); }
     else if (act === "info") app.showInfo(true);
     else if (act === "chip") {

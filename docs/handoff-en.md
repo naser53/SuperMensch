@@ -496,6 +496,7 @@ the fingerprint.
 | `js/rolldie.js` | The roll button's Dice3D die: one persistent face layer over the button, one animation loop, spring-eased on/off |
 | `js/render3d.js` | `Board3D`: 3D board with Three.js, animations, effects |
 | `js/animals.js` | The animal pawn heads (`animalHead`), shared geometry per animal |
+| `js/tutor.js`, `js/tutor-strings.js` | The in-game guide: moment lessons, rule cards, "?" help, lesson list, intro (section 12.6) |
 | `js/main.js` | `App`: room list, ribbon, click state machine, online game loop |
 | `css/style.css` | Layout, ribbon, card, menus, responsive rules |
 | `tests/rules.test.mjs` | 37 rule tests (`node:test`) |
@@ -925,3 +926,43 @@ also ran on Cloudflare from the same code; the owner left Cloudflare then, and e
   result and user hidden (kept in the files, shown nowhere; their pages are closed), `wipe` deletes them and
   the rooms' files (needs `confirm: "WIPE"` and a second press). Both make user1 .. user10 again and keep the
   admin's settings.
+### 12.6 The in-game guide (v3.7.0; owner, 2026-12-25; issues #147 to #152)
+The texts and the behaviour come from the owner's tutorial doc «مفاد آموزش سوپرمنش» (claude.ai
+artifact DukyKi8DA3xtvCYKiDUVyT). Code: `js/tutor.js` (`Tutor`, one per page, `App.tutor`), texts in
+`js/tutor-strings.js` (fa, en, de; numbers in `{braces}` come from the room's rules, `Tutor.params`).
+* **Moment lessons:** when a rule first comes up, or first becomes possible, for a player at this
+  device, a spotlight (the screen dims around it) falls on that part of the board or the panel and a
+  bubble explains it, with «Got it», «Stop teaching me» and a small ×. At most one lesson per turn
+  (the most important first: what can be done now, then the dice, then what the pieces became).
+  Only the player whose decision it is sees it. Closed without «Got it», it comes back two rounds
+  later. Lessons of a rule that is off in the room never come (`LESSONS[].need`). The page has no
+  rules engine: `Tutor.detect` only reads what the server already sends (the decision, its
+  click-by-click sequences with the state after each step, each state's walls and castles `x.s`,
+  what stops a piece `x.b`).
+* **You can do it now** (`can_wall`, `can_castle`): a sequence whose last state has a new wall or
+  castle of the player's colors. The piece and the fields of the new wall light up; «Show me» selects
+  that piece (its target fields light up as after a tap) and draws the move (`Tutor.preview`, honoured
+  by `App.render`). Building it after the suggestion shows a short «Well done» instead of the wall
+  lesson. Only a castle is suggested when both are possible. The castle-break button stays hidden
+  (owner), so there is no lesson on breaking a castle.
+* **An opponent's first time** (wall, castle, tunnel, rank, hunter; `Tutor.afterMove`, from
+  `App.choose`): once the move has landed, a ring round those pieces and a bubble that closes after
+  6 s or a tap; the game goes on. Not shown when the player already understood their own lesson of it.
+* **Rule cards** (#149): the "i" in a bubble opens the full card of its rule (what it is, rules, tip):
+  wall, castle, tunnel, ranks, hunter, triple-dice card, pair, gift six, capture points.
+* **"?" button** (#150, top bar): a clear layer over the game takes every tap (`.tu-catch`), so
+  nothing is played; a tap on a part of the board (`Board3D.pick`; yard and nest fields now carry
+  `userData.part`) or of the panel (`document.elementsFromPoint`, greyed buttons too) shows a short
+  explanation there. A piece tells its owner, rank, own points and what capturing it is worth now
+  (field value + bounty, as the Info card states them). When the player's turn comes, the bar says so
+  and its Close button pulses. The gift-six count comes from the server (`gift` in the view, the
+  engine's `noSix`).
+* **Lesson list** (#151, in the "?" bar): understood lessons ticked, the rest under "not seen yet",
+  by group; a tap opens a lesson's text and card; ↺ turns one lesson back on; «Start the guide again»
+  (asks once) brings back every lesson and the intro; it also turns the guide back on after «Stop».
+  Kept per device in localStorage `supermensch-guide` = `{ seen, off, intro }` (temporary users have
+  no lasting account).
+* **Short intro** (#152): five cards with a small picture each, the first time this device opens a
+  game as a player (the one-color game: the first card and «every 6 throws again»).
+* `Board3D.screenOf(what)` gives where a piece, hunter, field, run of fields, nest, yard or the dice
+  are on the screen; the spotlight and the bubble follow it every 40 ms (the camera may turn).

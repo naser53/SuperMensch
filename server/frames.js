@@ -142,6 +142,7 @@ function gameData(g, enc, full) {
     state: enc.ref(g.state), turn: g.turn, turnNo: g.turnNo, over: g.over, places: g.places.slice(),
     cards: g.cards.slice(), lastDice: g.lastDice.slice(), lastDiceId: diceId(g.lastDice), noMove: g.noMove ? enc.enc(g.noMove) : null,
     stuck: g.players.map((_, p) => g.stuck(p)),
+    gift: g.noSix ? g.noSix.slice() : null,     // the gift-six count per player (the "?" help, js/tutor.js)
     complete: Array.from({ length: g.cfg.n_colors }, (_, c) => g.colorComplete(g.state, c)),
     pending,
   };

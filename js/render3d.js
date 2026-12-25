@@ -14,11 +14,11 @@ const LIGHT_DEFAULT = ["#fbe3e2", "#dceafb", "#e3f1d8", "#fdf5cf", "#ffeef7", "#
 export const LIGHT = LIGHT_DEFAULT.slice();
 
 // the wall sign (bricks, in a 46×46 box): the "not allowed" sign over a wall and the wall-built effect
-const WALL_SVG = '<g fill="#c0703f" stroke="#5a2e17" stroke-width="1.4"><rect x="4" y="14" width="14" height="8"/><rect x="18" y="14" width="14" height="8"/><rect x="4" y="22" width="7" height="8"/><rect x="11" y="22" width="14" height="8"/><rect x="25" y="22" width="7" height="8"/><rect x="4" y="30" width="14" height="8"/><rect x="18" y="30" width="14" height="8"/></g>';
+export const WALL_SVG = '<g fill="#c0703f" stroke="#5a2e17" stroke-width="1.4"><rect x="4" y="14" width="14" height="8"/><rect x="18" y="14" width="14" height="8"/><rect x="4" y="22" width="7" height="8"/><rect x="11" y="22" width="14" height="8"/><rect x="25" y="22" width="7" height="8"/><rect x="4" y="30" width="14" height="8"/><rect x="18" y="30" width="14" height="8"/></g>';
 // the castle-built effect: two towers, a keep with a gate, and a flag in the builder's color (64×64)
 // a tunnel mouth: a stone arch, dark inside, its rim in the piece's color
-const tunnelSvg = rim => `<g stroke-linejoin="round"><path d="M4 42V24a18 18 0 0 1 36 0v18z" fill="#9a9a9a" stroke="#3d3d3d" stroke-width="1.6"/><path d="M11 42V25a11 11 0 0 1 22 0v17z" fill="#2a2420" stroke="${rim}" stroke-width="3"/></g>`;
-const castleSvg = flag => `<g stroke="#3d3d3d" stroke-width="1.6" stroke-linejoin="round"><path d="M32 6v12" fill="none"/><path d="M32 6l11 3.5-11 3.5z" fill="${flag}"/><path d="M4 60V26h4v4h4v-4h4v4h4v-4h4v34z" fill="#9a9a9a"/><path d="M40 60V26h4v4h4v-4h4v4h4v-4h4v34z" fill="#9a9a9a"/><path d="M18 60V22h4v-4h5v4h5v-4h5v4h5v-4h4v42z" fill="#b5b5b5"/><path d="M26 60V47a6 6 0 0 1 12 0v13z" fill="#5a3a1e"/><rect x="9" y="38" width="4" height="7" rx="2" fill="#3d3d3d"/><rect x="51" y="38" width="4" height="7" rx="2" fill="#3d3d3d"/><rect x="30" y="30" width="4" height="7" rx="2" fill="#3d3d3d"/></g>`;
+export const tunnelSvg = rim => `<g stroke-linejoin="round"><path d="M4 42V24a18 18 0 0 1 36 0v18z" fill="#9a9a9a" stroke="#3d3d3d" stroke-width="1.6"/><path d="M11 42V25a11 11 0 0 1 22 0v17z" fill="#2a2420" stroke="${rim}" stroke-width="3"/></g>`;
+export const castleSvg = flag => `<g stroke="#3d3d3d" stroke-width="1.6" stroke-linejoin="round"><path d="M32 6v12" fill="none"/><path d="M32 6l11 3.5-11 3.5z" fill="${flag}"/><path d="M4 60V26h4v4h4v-4h4v4h4v-4h4v34z" fill="#9a9a9a"/><path d="M40 60V26h4v4h4v-4h4v4h4v-4h4v34z" fill="#9a9a9a"/><path d="M18 60V22h4v-4h5v4h5v-4h5v4h5v-4h4v42z" fill="#b5b5b5"/><path d="M26 60V47a6 6 0 0 1 12 0v13z" fill="#5a3a1e"/><rect x="9" y="38" width="4" height="7" rx="2" fill="#3d3d3d"/><rect x="51" y="38" width="4" height="7" rx="2" fill="#3d3d3d"/><rect x="30" y="30" width="4" height="7" rx="2" fill="#3d3d3d"/></g>`;
 
 // the board's own colors set by the admin: [surface, edge], null = the board's default
 export const BOARD = [null, null];
@@ -618,12 +618,14 @@ export class Board3D {
       this.nestFields = this.nestFields || {};
       this.nestFields[c] = [];
       d.home[c].forEach((p, i) => {
-        this.nestFields[c].push(this.field(p, null, { side: LIGHT[c],
-          top: this.numberTexture(i + 1, null, LIGHT[c], "rgba(0,0,0,0.14)") }));
+        const nf = this.field(p, null, { side: LIGHT[c],
+          top: this.numberTexture(i + 1, null, LIGHT[c], "rgba(0,0,0,0.14)") });
+        nf.userData.part = { kind: "nest", color: c, i };     // the "?" help names it (js/tutor.js)
+        this.nestFields[c].push(nf);
         this.ring(p, COLORS[c], FIELD_R, 0.04);
       });
       for (const p of d.yard[c]) {
-        this.field(p, LIGHT[c], { r: FIELD_R * 0.95, h: 0.03, side: LIGHT[c] });
+        this.field(p, LIGHT[c], { r: FIELD_R * 0.95, h: 0.03, side: LIGHT[c] }).userData.part = { kind: "yard", color: c };
       }
       if (g.owner[c] !== null) this.flatText(this.playerName(g.owner[c]), d.label[c], COLORS[c], 0.62, true, true);
     }
@@ -1144,9 +1146,42 @@ export class Board3D {
       if (h.object.userData.targetId !== undefined) return { target: h.object.userData.targetId };
     for (const h of this.raycaster.intersectObjects(this.pieceGroup.children, true))
       if (h.object.userData.piece) return { piece: h.object.userData.piece };
-    for (const h of this.raycaster.intersectObjects(this.boardGroup.children, false))
+    for (const h of this.raycaster.intersectObjects(this.boardGroup.children, false)) {
       if (h.object.userData.field !== undefined) return { field: h.object.userData.field };
+      if (h.object.userData.part) return { part: h.object.userData.part };   // a yard or nest field (the "?" help)
+    }
     return {};
+  }
+
+  // Where something on the board is on the screen (page pixels), for the guide's spotlight and
+  // bubble (js/tutor.js): { x, y, r } with r a radius that covers it, or null.
+  // what: { piece: [col, i] } · { hunter: player } · { field: abs } · { cells: [abs...] } ·
+  //       { nest: col } · { yard: col } · { dice: true }
+  screenOf(what) {
+    if (!this.size || !this.data) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const scr = v => { const q = v.clone().project(this.camera); return [rect.left + (q.x + 1) / 2 * rect.width, rect.top + (1 - q.y) / 2 * rect.height]; };
+    const y = this.surfaceY();
+    let pts = [], lift = 0;
+    if (what.piece) {
+      const grp = this.pieceMeshes.get(what.piece.join());
+      if (!grp) return null;
+      pts = [grp.position.clone()]; lift = 0.6;
+    } else if (what.hunter !== undefined) {
+      const grp = this.hunterMeshes.get(what.hunter) || (this.hunterGhosts && this.hunterGhosts.get(what.hunter));
+      if (!grp) return null;
+      pts = [grp.position.clone()]; lift = 0.6;
+    } else if (what.field !== undefined) pts = [this.xz(this.data.track[what.field], y)];
+    else if (what.cells) pts = what.cells.map(a => this.xz(this.data.track[a], y));
+    else if (what.nest !== undefined) pts = this.data.home[what.nest].map(p => this.xz(p, y));
+    else if (what.yard !== undefined) pts = this.data.yard[what.yard].map(p => this.xz(p, y));
+    else if (what.dice) pts = this.dice.filter(Boolean).map(d => d.grp.position.clone());
+    if (!pts.length) return null;
+    const s = pts.map(v => scr(v.setY(v.y + lift)));
+    const x = s.reduce((a, p) => a + p[0], 0) / s.length, yy = s.reduce((a, p) => a + p[1], 0) / s.length;
+    const ppu = this.pxPerUnit(pts[0]);
+    const r = Math.max(28, ppu * 0.75, ...s.map(p => Math.hypot(p[0] - x, p[1] - yy) + ppu * 0.6));
+    return { x, y: yy, r };
   }
 
   // ------------------------------------------------------------ move animation
