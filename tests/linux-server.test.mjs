@@ -179,7 +179,11 @@ test("rooms by anyone: typed passkey, temporary players, delete by the maker, st
     // play to the end with both people on one device, then play again in the same room
     const b = await open(s.port, mk.id, "12345", "tc", [1]);
     a.ws.close(); b.ws.close();
+    // wait until the server has let go of both seats, or the next device does not get them
+    const held = async () => (await (await fetch(`${s.base}/api/games?token=td`)).json()).find(g => g.id === mk.id).held;
+    for (let w = 0; w < 200 && (await held()).length; w++) await new Promise(ok => setTimeout(ok, 5));
     const c = await open(s.port, mk.id, "12345", "td", [0, 1]);
+    assert.deepEqual([...c.state.mine].sort(), [0, 1]);
     let seq = c.state.events.length, view = c.state.game;
     const msgs = [];
     c.ws.on("message", d => msgs.push(JSON.parse(d)));
