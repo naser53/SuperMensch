@@ -4,15 +4,27 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
-## v3.6.0 (2026-12-25)
+## v3.7.0 (2026-12-25)
 
-* In-game guide (owner's tutorial doc; issues #147 to #152, handoff 12.5): moment lessons with a
+* In-game guide (owner's tutorial doc; issues #147 to #152, handoff 12.6): moment lessons with a
   spotlight and a bubble («Got it», «Stop teaching me»), at most one per turn, only for the player
   concerned; «you can build a wall / castle now» with «Show me»; an opponent's first wall, castle,
   tunnel, rank or hunter; full rule cards behind the "i"; a "?" button that explains any part of the
   board or the panel; a lesson list with understood ticks, read again, turn one back on and start the
   guide again; a five-card intro the first time. Kept per device. Texts in fa, en and de, numbers
   from the room's rules.
+
+## v3.6.0 (2026-12-25)
+
+* Rooms by anyone (owner, issues 139 to 146): anyone makes a room on the first page with its name, board,
+  players and a passkey of 4 to 6 digits they type. Players are permanent users (the admin can add more)
+  or temporary names typed for that room, or the computer. A player's room has no voice chat.
+* Rooms stay on the list after a game and are played again in place ("Play again" keeps the room).
+  Only the room's maker and the admin delete it. The admin's "days on the first page" setting is gone.
+* First page: a search box for rooms and player names; a room opens on a tap and offers only the names
+  nobody plays right now.
+* Room stats: per player points, tunnel used, times hit, hits made, generals, marshals, wins and rank.
+* Admin: add a permanent player; reset the data, either hidden but kept, or wiped from the root.
 
 ## v3.5.2 (2026-12-09)
 

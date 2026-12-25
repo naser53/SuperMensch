@@ -534,3 +534,34 @@ label.check.on { color: var(--accent); }
 .tu-off { background: var(--soft); border-radius: 8px; padding: 8px; }
 .btn.small { padding: 2px 8px; font-size: 13px; }
 .tu-catch { position: fixed; inset: 0; cursor: help; }
+/* the first page since 2026-12-25: search, a new room, rooms that open on a tap, stats */
+#setup .room-bar { display: flex; gap: 10px; align-items: center; margin-top: 22px; flex-wrap: wrap; }
+#setup .room-bar input[type=search] { flex: 1; min-width: 200px; font-size: 16px; padding: 9px 12px; border: 1px solid #c9bda3; border-radius: 8px; background: #fff; }
+#setup .room { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--panel, #fff); }
+#setup .room.open { border-color: var(--accent); }
+#setup .room-head { display: flex; gap: 8px; align-items: center; }
+#setup .room-name { flex: 1; text-align: start; background: none; border: none; padding: 6px 4px; cursor: pointer; font: inherit; color: inherit;
+  display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+#setup .room-name b { font-size: 16px; }
+#setup .room-who { width: 100%; }
+#setup .room-over { font-size: 13px; color: var(--muted); }
+#setup .room .pick-hint { margin: 8px 0 8px; }
+#setup .room .start { margin: 14px 0 4px; }
+#setup .room-foot { margin-top: 14px; }
+.btn.small { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+#setup .make { border: 1px solid var(--accent); border-radius: 10px; padding: 4px 14px 14px; margin-top: 14px; }
+#setup .make h2 { margin-top: 12px; }
+#setup .mk-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 8px 0; }
+#setup .mk-row label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#setup .mk-row input:not(.passkey), #setup .mk-row select { font: inherit; padding: 6px 8px; border: 1px solid #c9bda3; border-radius: 8px; background: #fff; }
+#setup .mk-row .passkey { letter-spacing: .2em; }
+#setup .mk-err { color: #b3261e; margin: 8px 0; }
+#stats { position: fixed; inset: 0; background: rgba(30, 26, 20, .45); z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; }
+#stats[hidden] { display: none; }
+#stats .stats-card { max-width: 760px; width: 100%; max-height: 90vh; overflow: auto; background: var(--panel, #fff); border-radius: 12px; padding: 16px 18px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+#stats h3 { margin: 0 0 4px; }
+#stats .stats-wrap { overflow-x: auto; margin: 10px 0; }
+#stats .stats-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+#stats .stats-table th, #stats .stats-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+#stats .stats-table th:nth-child(2), #stats .stats-table td:nth-child(2) { text-align: start; }
+#stats .acts { display: flex; justify-content: flex-end; }

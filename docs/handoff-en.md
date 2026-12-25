@@ -496,7 +496,7 @@ the fingerprint.
 | `js/rolldie.js` | The roll button's Dice3D die: one persistent face layer over the button, one animation loop, spring-eased on/off |
 | `js/render3d.js` | `Board3D`: 3D board with Three.js, animations, effects |
 | `js/animals.js` | The animal pawn heads (`animalHead`), shared geometry per animal |
-| `js/tutor.js`, `js/tutor-strings.js` | The in-game guide: moment lessons, rule cards, "?" help, lesson list, intro (section 12.5) |
+| `js/tutor.js`, `js/tutor-strings.js` | The in-game guide: moment lessons, rule cards, "?" help, lesson list, intro (section 12.6) |
 | `js/main.js` | `App`: room list, ribbon, click state machine, online game loop |
 | `css/style.css` | Layout, ribbon, card, menus, responsive rules |
 | `tests/rules.test.mjs` | 37 rule tests (`node:test`) |
@@ -715,7 +715,7 @@ earlier sketch (browser dice, PINs).
   else `Config.SERVER_URL` (the development page; the API sends CORS headers).
 * **Stored objects** (SQLite, `server/node/runtime.mjs`): `Lobby` (users, games, results) and one
   `GameRoom` per game. Each game has a GameID (`K7QX-42`, made by the server) and a GameName
-  (typed by its creator); the lobby lists open games (idle `openDays` days, default 7, set by the admin under the room list, 0 = always → off the list, kept in history; a fixed 24 h until v3.2.32).
+  (typed by its creator); the first page lists every room, finished ones too (section 12.5; until v3.5.2 a room left the list after `openDays` idle days or when its game ended).
 * **The server throws the dice** (crypto) and checks every move with the same engine (`Room` in
   `server/core.js`); computer seats are played by the server. Devices send `{pick}`, the server
   sends the new events to every device, which replays them (`Table`), so everybody sees the
@@ -895,7 +895,38 @@ also ran on Cloudflare from the same code; the owner left Cloudflare then, and e
 * Test: `tests/linux-server.test.mjs` starts the Linux server, makes a room, plays over a WebSocket,
   restarts it, and copies the game to a second one.
 
-### 12.5 The in-game guide (v3.6.0; owner, 2026-12-25; issues #147 to #152)
+### 12.5 Rooms by anyone (v3.6.0; owner, 2026-12-25; issues 139 to 146)
+* **Anyone makes a room** on the first page ("New room"): a name, the board (4, 6, 8 colors; 10 or 14
+  fields per corridor), one or two colors per player, the dice level, the players, the computer's level
+  and a **passkey of 4 to 6 digits typed by the maker** (never made up for them, so it can be said over
+  the phone; no invite links, nothing public). `POST /api/games {name, passkey, token, setup}`; the
+  device token (localStorage `supermensch-device`) is kept as `games.creator`. At most
+  `ROOMS_PER_CREATOR` (30) rooms per browser. The admin key still works (no passkey: four random digits).
+* **Two kinds of users:** permanent users (`users.room` null; made by the admin, who can add more:
+  `POST /api/admin/adduser {name}`, Players tab) and **temporary users** typed by the room's maker
+  (a seat `{ name }` in the setup; `Lobby.createRoom` makes a user with `room` = the game id and puts its
+  id in the seat, marked `temp`). They belong to that room and go with it. The computer is a seat
+  `{ ai: true }` as before (no user). Names in one room differ ("same name twice").
+* **Voice chat** stays the admin's: a room a player made has `setup.byUser` and never voice
+  (`GameRoom._voiceInfo`); only permanent users can be ticked.
+* **Rooms are reusable and never hidden.** `GET /api/games?token=` lists every room (with `over`,
+  `winner`, `mine`, `held` = seats played by another browser right now). "Play again" (`{t:"again"}`) starts
+  the next game **in the same room** (same id, name, passkey, players; today's rules): `GameRoom.again`.
+  A finished game is stored once in the Lobby's `results` table (`_report`, meta `recorded`; dropped again
+  if the admin rewinds before the end). The `openDays` setting is gone.
+* **Delete:** only the admin and the room's maker: `POST /api/games/<ID>/delete {token}` (or the admin
+  key). The room's temporary users and results go with it.
+* **First page:** a search box (room names and player names, filtered on the page), "New room", and the
+  rooms; a tap on a room opens the names nobody plays right now, the passkey and Start. Each room has a
+  Stats button and, for its maker or a browser with the admin key, Delete.
+* **Stats** (`GET /api/games/<ID>/stats`): per player over every finished game of the room and the one going
+  on: points, tunnel used, times hit, hits made, generals, marshals, wins, and the rank in the room by
+  points (`gameStats` replays a game's events and counts inside `Game._applyPlay`; `roomStats` adds them up).
+* **Data reset** (admin, Rooms tab; `POST /api/admin/reset {mode, confirm}`): `hide` marks every room,
+  result and user hidden (kept in the files, shown nowhere; their pages are closed), `wipe` deletes them and
+  the rooms' files (needs `confirm: "WIPE"` and a second press). Both make user1 .. user10 again and keep the
+  admin's settings.
+### 12.6 The in-game guide (v3.7.0; owner, 2026-12-25; issues #147 to #152)
 The texts and the behaviour come from the owner's tutorial doc «مفاد آموزش سوپرمنش» (claude.ai
 artifact DukyKi8DA3xtvCYKiDUVyT). Code: `js/tutor.js` (`Tutor`, one per page, `App.tutor`), texts in
 `js/tutor-strings.js` (fa, en, de; numbers in `{braces}` come from the room's rules, `Tutor.params`).
