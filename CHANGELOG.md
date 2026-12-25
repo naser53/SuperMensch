@@ -4,6 +4,12 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.9.2 (2026-12-25)
+
+* The guide's tunnel texts (lesson, choosing a tunnel, rule card, practice scene) say what each tunnel
+  costs you, that those points are gone, and when it is worth it: when a rival is about to win, for
+  example with only the last pieces left (owner).
+
 ## v3.9.1 (2026-12-25)
 
 * A new room lists the boards as 4, 6, 8 colors and starts with 4 colors (#167); it was 6, 8, 4 with 6.
