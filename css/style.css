@@ -477,3 +477,60 @@ label.check.on { color: var(--accent); }
 .room-animal .choices { margin-top: 4px; }
 #setup .choice.animal { padding: 6px 10px; }
 .animal-icon { font-size: 1.3em; line-height: 1; vertical-align: middle; }
+
+/* ---------- the in-game guide (js/tutor.js, issues #147 to #152) ---------- */
+#tutor { position: fixed; inset: 0; pointer-events: none; z-index: 60; font-family: Vazirmatn, system-ui, sans-serif; }
+#tutor > * { pointer-events: auto; }
+#tutor .tu-spot, #tutor .tu-ring { pointer-events: none; }
+.tu-spot { position: fixed; border-radius: 50%; box-shadow: 0 0 0 9999px rgba(20, 18, 12, .32), 0 0 0 3px var(--hi) inset;
+  transition: left .12s, top .12s, width .12s, height .12s; animation: tu-pulse 1.6s ease-in-out infinite; }
+.tu-spot.soft { box-shadow: 0 0 0 3px var(--hi) inset, 0 0 18px 4px rgba(255,196,0,.55); }
+@keyframes tu-pulse { 50% { box-shadow: 0 0 0 9999px rgba(20, 18, 12, .26), 0 0 0 5px var(--hi) inset; } }
+.tu-spot.soft { animation: none; }
+.tu-ring { position: fixed; border-radius: 50%; border: 3px dashed var(--hi); }
+.tu-bubble { position: fixed; max-width: min(340px, calc(100vw - 16px)); background: #fffdf6; color: var(--ink);
+  border: 2px solid var(--hi); border-radius: 14px; padding: 12px 14px 10px; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  font-size: 15px; line-height: 1.6; }
+.tu-bubble p { margin: 0 22px 8px; }
+.tu-bubble.opp { cursor: pointer; }
+.tu-bubble.opp p { margin-bottom: 0; }
+.tu-x { position: absolute; top: 4px; inset-inline-end: 6px; border: 0; background: none; font-size: 20px; line-height: 1; color: var(--muted); cursor: pointer; }
+.tu-i { position: absolute; top: 8px; inset-inline-start: 8px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--accent);
+  background: #fff; color: var(--accent); font: italic 700 13px/18px Georgia, serif; cursor: pointer; padding: 0; }
+.tu-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.tu-btns .btn { padding: 5px 12px; }
+.btn.link { border-color: transparent; background: none; color: var(--muted); text-decoration: underline; }
+.tu-modal { position: fixed; inset: 0; background: rgba(20, 18, 12, .45); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.tu-card { background: #fffdf6; border-radius: 14px; padding: 16px 18px; max-width: 420px; width: 100%; max-height: calc(100vh - 24px);
+  overflow-y: auto; box-shadow: 0 16px 40px rgba(0,0,0,.3); line-height: 1.65; font-size: 15px; }
+.tu-card h3 { margin: 0 0 8px; }
+.tu-card p { margin: 0 0 8px; }
+.tu-card .tu-tip { background: var(--soft); border-radius: 8px; padding: 6px 9px; }
+.tu-card .tu-lead { font-weight: 700; }
+.tu-intro .tu-card { text-align: center; }
+.tu-pic { display: flex; justify-content: center; margin-bottom: 6px; }
+.tu-dots { display: flex; justify-content: center; gap: 6px; margin: 6px 0 10px; }
+.tu-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.tu-dots i.on { background: var(--accent); }
+.tu-intro .tu-btns { justify-content: space-between; }
+.tu-helpbar { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  background: #fffdf6; border: 2px solid var(--hi); border-radius: 999px; padding: 5px 6px 5px 14px; box-shadow: 0 6px 18px rgba(0,0,0,.2);
+  font-size: 14.5px; max-width: calc(100vw - 16px); }
+.tu-helpbar[dir="rtl"] { padding: 5px 14px 5px 6px; }
+.tu-helpbar.turn span { font-weight: 700; color: var(--accent); }
+.tu-helpbar .hot { animation: tu-hot 1s ease-in-out infinite; }
+@keyframes tu-hot { 50% { transform: scale(1.08); } }
+.tu-say { position: fixed; max-width: min(320px, calc(100vw - 16px)); background: #2b2b2b; color: #fff; border-radius: 10px; padding: 8px 12px;
+  font-size: 14.5px; line-height: 1.6; pointer-events: none; box-shadow: 0 8px 22px rgba(0,0,0,.3); }
+.tu-help-btn b { font-size: 18px; line-height: 1; }
+.tu-list h4 { margin: 10px 0 4px; color: var(--muted); font-size: 13px; }
+.tu-list .tu-sub { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.tu-list ul { list-style: none; margin: 0; padding: 0; }
+.tu-list li { display: flex; align-items: center; gap: 6px; }
+.tu-lesson { flex: 1; text-align: start; border: 0; background: none; padding: 5px 2px; font: inherit; cursor: pointer; color: var(--ink); }
+.tu-lesson:hover { color: var(--accent); }
+.tu-list li.seen .tu-lesson { color: #3c7a2b; }
+.tu-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tu-off { background: var(--soft); border-radius: 8px; padding: 8px; }
+.btn.small { padding: 2px 8px; font-size: 13px; }
+.tu-catch { position: fixed; inset: 0; cursor: help; }

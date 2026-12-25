@@ -66,6 +66,7 @@ export class ViewGame {
     this.lastDice = this._dice(d.lastDiceId, d.lastDice);
     this.noMove = d.noMove;
     this._stuck = d.stuck;
+    this.gift = d.gift || null;
     this._complete = d.complete;
     const p = d.pending;
     if (p) p.dice = this._dice(p.diceId, p.dice);
