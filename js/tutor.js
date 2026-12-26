@@ -24,6 +24,8 @@ const KEY = "supermensch-guide";
 const CHECK_MS = 250;              // how often the guide looks for a lesson
 const OPP_MS = 6000;               // an opponent's lesson closes by itself after this long
 const OPP_STALE_MS = 9000;         // ... and is dropped if it could not show for this long
+const OWN_STALE_MS = 60000;        // the player's own waits longer (another bubble may be open)
+const OWN_PER_MOVE = 2;            // at most this many lessons on what one move of the player brought
 const SNOOZE_TURNS = 2;            // a bubble closed without «Got it» comes again after this many rounds
 
 // lessons: key, group (for the list), rule card behind its "i", and what must be on in the room
@@ -34,12 +36,12 @@ const walls = g => !!g.cfg.walls, castles = g => !!(g.cfg.walls && g.cfg.castles
 const ranks = g => !!g.cfg.ranks, tunnels = g => !!g.cfg.tunnels_on;
 export const LESSONS = [
   L("three_dice", "start", "gift_six", two), L("keep_two", "start", "double", two), L("retry", "start", "gift_six", two),
-  L("gift_six", "start", "gift_six", two), L("two_dice", "start", null, two), L("burnt", "start", null, null),
+  L("gift_six", "start", "gift_six", two), L("two_dice", "start", "dice", two), L("one_die", "start", "dice", two), L("burnt", "start", null, null),
   L("double_six", "start", "double", two), L("double", "start", "double", two),
   L("card", "start", "card", g => two(g) && g.cfg.triple_dice_cards > 0),
   L("capture", "move", "capture", null), L("own_block", "move", null, two), L("six_first", "move", null, two),
   L("nest_near", "move", null, null), L("clean", "move", null, g => g.cfg.clean_piece_bonus > 0),
-  L("nest_full", "move", null, g => g.cfg.color_bonus > 0),
+  L("nest_full", "move", "hunter", two),
   L("wall_own", "walls", "wall", walls), L("wall_opp", "walls", "wall", walls), L("wall_break", "walls", "wall", walls),
   L("castle_own", "walls", "castle", castles), L("castle_opp", "walls", "castle", castles), L("gate_right", "walls", "castle", walls),
   L("piece_points", "ranks", "ranks", ranks), L("near_general", "ranks", "ranks", ranks), L("general", "ranks", "ranks", ranks),
@@ -62,15 +64,24 @@ const FIRST = [
 ];
 // the practice scenes (#154), in the order of SCENES in server/practice.js
 const SCENES = ["out", "split", "hit", "pair", "wall", "castle", "general", "tunnel", "hunter"];
-const CARDS = ["wall", "castle", "tunnel", "ranks", "hunter", "card", "double", "gift_six", "capture"];
+const CARDS = ["dice", "wall", "castle", "tunnel", "ranks", "hunter", "card", "double", "gift_six", "capture"];
+// lessons with a small picture in their bubble, and the intro's cards on how the dice move the pieces
+const PICTURES = new Set(["two_dice", "one_die", "nest_full", "general", "marshal"]);
+const DICE_CARDS = ["intro_out", "intro_2", "intro_one", "intro_must"];
+// these come even right after another lesson of the same decision: they explain what just opened
+const FOLLOW_UP = new Set(["hunter_dir", "tunnel_pick"]);
+// rewritten in v3.10.0 and shown at the moment itself: shown once more to who understood the old ones
+const RENEWED = ["nest_full", "general", "marshal", "demoted", "burnt"];
 // an opponent's lesson stays away once its own lesson is understood
 const OWN_OF = { opp_wall: "wall_own", opp_castle: "castle_own", opp_tunnel: "tunnel", opp_rank: "general", opp_hunter: "hunter" };
 
 function loadStore() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
-    return { seen: s.seen && typeof s.seen === "object" ? s.seen : {}, off: !!s.off, intro: !!s.intro };
-  } catch { return { seen: {}, off: false, intro: false }; }
+    const seen = s.seen && typeof s.seen === "object" ? s.seen : {};
+    if (s.dice === undefined) for (const k of RENEWED) delete seen[k];
+    return { seen, off: !!s.off, intro: !!s.intro, dice: !!s.dice };      // dice: the intro's cards on the dice were shown
+  } catch { return { seen: {}, off: false, intro: false, dice: false }; }
 }
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -81,6 +92,13 @@ const dieSvg = (x, y, v, s = 22) => {
   return `<g transform="translate(${x} ${y})"><rect x="${-s / 2}" y="${-s / 2}" width="${s}" height="${s}" rx="4" fill="#fff" stroke="#333" stroke-width="1.5"/>` +
     P.map(([a, b]) => `<circle cx="${a * s * 0.27}" cy="${b * s * 0.27}" r="${s * 0.08}" fill="#333"/>`).join("") + "</g>";
 };
+
+const cellSvg = (x, y, c = "#a8a294", fill = false) => `<circle cx="${x}" cy="${y}" r="7" fill="${fill ? c : "#fff"}" stroke="${c}" stroke-width="1.5"/>`;
+const yardSvg = (x, y, c, r = 20) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#f0e6c8" stroke="${c}" stroke-width="2" stroke-dasharray="4 3"/>`;
+const crossSvg = (x, y) => `<path d="M${x - 9} ${y - 9}l18 18M${x + 9} ${y - 9}l-18 18" stroke="#d22" stroke-width="3.5" stroke-linecap="round"/>`;
+const starSvg = (x, y, c) => `<path transform="translate(${x} ${y - 12})" d="M0 0l3.6 7.4 8.1 1.2-5.9 5.7 1.4 8.1L0 18.6l-7.2 3.8 1.4-8.1-5.9-5.7 8.1-1.2z" fill="${c}" stroke="#6b5600"/>`;
+let arrowId = 0;
+const arrowSvg = (d, c = "#666") => { const id = `tu-ar${arrowId++}`; return `<marker id="${id}" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0l8 4-8 4z" fill="${c}"/></marker><path d="${d}" fill="none" stroke="${c}" stroke-width="2" marker-end="url(#${id})"/>`; };
 
 export class Tutor {
   constructor(app) {
@@ -101,6 +119,7 @@ export class Tutor {
   newGame() {
     this.hide(false);
     this.turnShown = null;         // the turn that had its lesson
+    this.decShown = null;          // ... and the decision
     this.snooze = {};              // lesson -> round before which it does not come again
     this.queue = [];
     this.suggested = null;         // a «you can build a wall now» that was shown: { key, cols }
@@ -126,7 +145,7 @@ export class Tutor {
     const g = this.app.game, c = g ? g.cfg : null;
     const d = { gift_six_turns: 4, triple_dice_cards: 3, clean_piece_bonus: 5, color_bonus: 60, wall_break: 15,
       general_points: 70, marshal_points: 100, general_mult: 2, marshal_mult: 3, general_bounty: 35, marshal_bounty: 50,
-      tunnel_declare_range: 6, tunnel_costs: [80, 120, 160], gate_points: 6, threshold_extra: 20, track_len: 60,
+      tunnel_declare_range: 6, tunnel_costs: [80, 120, 160], gate_points: 6, threshold_extra: 20, track_len: 60, pushback_min: 7,
       corridor_points: [1, 3, 6, 10, 15, 23], gift_six_n: 6 };
     const v = k => (c && c[k] !== undefined ? c[k] : d[k]);
     const sep = this.lang === "fa" ? "، " : ", ", or = { fa: " یا ", de: " oder ", en: " or " }[this.lang] || " or ";
@@ -138,7 +157,7 @@ export class Tutor {
       gp: v("general_points"), mp: v("marshal_points"), gm: v("general_mult"), mm: v("marshal_mult"),
       gb: v("general_bounty"), mb: v("marshal_bounty"), range: v("tunnel_declare_range"),
       costs: costs.length > 1 ? costs.slice(0, -1).map(x => num(this.lang, x)).join(sep) + or + num(this.lang, costs[costs.length - 1]) : String(costs[0]),
-      gate: v("gate_points"), thr: v("track_len") + v("threshold_extra"), c0: cp[0], cn: cp[cp.length - 1],
+      back: v("pushback_min"), gate: v("gate_points"), thr: v("track_len") + v("threshold_extra"), c0: cp[0], cn: cp[cp.length - 1],
     };
   }
 
@@ -169,26 +188,28 @@ export class Tutor {
     const app = this.app, g = app.game;
     if (!g) { this.checkFirstPage(); return; }
     if (!g || this.store.off || app.rp || this.helpOn || this.card || this.list || this.intro) return;
+    // what the player's own last move brought does not wait for an opponent's bubble to close
+    if (this.bubble && this.bubble.opp && this.queue.some(x => !x.opp && now >= x.at && this.allowed(x.key))) this.hide(false);
     if (this.bubble) {
       // the decision moved on under an open bubble of the player's own: closed without «Got it»
       if (!this.bubble.opp && this.bubble.dec !== g.pending && !this.bubble.keep) this.hide(true);
       return;
     }
     if (g.over || app.scoresMode) return;
-    // lessons that wait for a move to land (an opponent's first wall, a demotion, burnt dice)
-    this.queue = this.queue.filter(q => now - q.at < OPP_STALE_MS);
-    const q = this.queue.findIndex(x => now >= x.at && this.allowed(x.key));
-    if (q >= 0) {
-      const item = this.queue.splice(q, 1)[0];
-      if (item.opp || this.turnShown !== this.turnKey()) { this.show(item); return; }
-    }
+    // lessons on what a move just did, once it has landed: shown at that moment, whoever's turn it is
+    this.queue = this.queue.filter(q => now - q.at < (q.opp || q.key === "burnt" ? OPP_STALE_MS : OWN_STALE_MS));
+    const ready = x => now >= x.at && this.allowed(x.key);
+    let q = this.queue.findIndex(x => !x.opp && ready(x));
+    if (q < 0) q = this.queue.findIndex(ready);
+    if (q >= 0) { this.show(this.queue.splice(q, 1)[0]); return; }
     const dec = g.pending;
     if (!dec || dec.kind === "dice" || !this.mine(dec.player) || app.busy()) return;
-    if (this.turnShown === this.turnKey()) return;
     const sig = [dec, app.tunnelOpen, this.hunterPick(), JSON.stringify(this.store.seen).length].join("|");
     if (this.cache && this.cache.sig === sig) return;
     this.cache = { sig };
-    const found = this.detect(dec).find(x => this.allowed(x.key));
+    // one lesson per decision about what can be done now; what the pieces already are, once per turn
+    const found = this.detect(dec).find(x => this.allowed(x.key) &&
+      (x.state ? this.turnShown !== this.turnKey() : this.decShown !== dec || FOLLOW_UP.has(x.key)));
     if (found) this.show({ ...found, dec });
   }
 
@@ -272,6 +293,17 @@ export class Tutor {
       if (wb) add("wall_opp", { board: { cells: wb.cells } });
       // the dice themselves
       const d = dec.dice || [];
+      // two dice, but only one color can move: only one die is played (rules 4.2), and why
+      if (d.length === 2 && !d.includes(6) && seqs.length && seqs.every(q => q.steps.length === 1)) {
+        const done = st.x && st.x.cc ? st.x.cc[p] : null;
+        const movers = new Set(seqs.map(q => { const m = q.steps[0].mover; return m[0] === "p" ? m[1] : done; }));
+        if (movers.size === 1 && cols.length > 1) {
+          const can = [...movers][0];
+          // the picture crosses out the second die: the one that cannot be played, if there is one
+          const plays = v => seqs.some(q => q.steps[0].die === v), shown = plays(d[0]) ? d : [d[1], d[0]];
+          out.unshift({ key: "one_die", anchor: dice, pic: { dice: shown, can, cannot: cols.find(c => c !== can) } });
+        }
+      }
       if (d.length === 2 && d[0] === d[1]) add(d[0] === 6 ? "double_six" : "double", dice);
       if (d.length === 2 && d[0] !== d[1] && seqs.some(q => q.steps.length === 2)) add("two_dice", dice);
       if (d.length >= 2 && seqs.length && seqs.every(q => q.steps.length < d.length)) add("burnt", dice);
@@ -287,21 +319,31 @@ export class Tutor {
       if (g.turnNo >= 3 && dec.options.some(o => o.payload === "triple")) add("card", { el: ".rb-card" });
     }
 
-    // what the player's pieces are now
     const he = g.hunterEligible(p, st);
     if (he !== null && he !== undefined) add("hunter", { board: { field: g.gate(he) } });
+    for (const x of this.owned(st, p)) out.push({ ...x, state: true });
+    return out;
+  }
+
+  // What the pieces of player p are in a state, most important first. id tells two of a kind
+  // apart, so afterMove sees what a move brought.
+  owned(st, p) {
+    const g = this.app.game, Ln = g.L, cfg = g.cfg, cols = g.players[p].colors, own = new Set(cols);
+    const out = [], add = (key, anchor, id = "", more = {}) => out.push({ key, anchor, id: `${key}|${id}`, ...more });
+    const structs = g.structures(st);
+    const full = st.x && st.x.cc ? st.x.cc[p] : null;
+    if (full !== null && full !== undefined) add("nest_full", { board: { nest: full } }, full, { pic: { can: cols.find(c => c !== full), cannot: full } });
     const pieces = [];
     for (const c of cols) st.pos[c].forEach((r, i) => pieces.push({ c, i, r, k: st.kills[c][i] }));
     const pc = x => ({ board: { piece: [x.c, x.i] } });
-    const marshal = pieces.find(x => g.rank(x.k) === 2), general = pieces.find(x => g.rank(x.k) === 1);
-    if (marshal) add("marshal", pc(marshal));
-    if (general) add("general", pc(general));
-    for (const [, s] of structs) if (own.has(s[1])) add(s[2].length >= 3 ? "castle_own" : "wall_own", { board: { cells: s[2] } });
+    const h = st.hunters[p], hr = h ? g.rank(h[3]) : 0;
+    for (const [key, rank] of [["marshal", 2], ["general", 1]]) {
+      for (const x of pieces) if (g.rank(x.k) === rank) add(key, pc(x), [x.c, x.i], { pic: { can: x.c } });
+      if (hr === rank) add(key, { board: { hunter: p } }, "hunter", { pic: { can: h[0] } });
+    }
+    for (const [, s] of structs) if (own.has(s[1])) add(s[2].length >= 3 ? "castle_own" : "wall_own", { board: { cells: s[2] } }, s[2]);
     if (st.scores[p] < 0) add("debt", { el: `.rb-players .chip[data-val="${p}"]` });
-    const full = cols.find(c => g.colorComplete(st, c));
-    if (full !== undefined) add("nest_full", { board: { nest: full } });
-    const clean = pieces.find(x => x.r >= Ln && !st.hit[x.c][x.i]);
-    if (clean) add("clean", pc(clean));
+    for (const x of pieces) if (x.r >= Ln && !st.hit[x.c][x.i]) add("clean", pc(x), [x.c, x.i]);
     const near = pieces.find(x => g.rank(x.k) === 0 && x.k >= cfg.general_points - 20 && x.r >= 0 && x.r < Ln);
     if (near) add("near_general", pc(near));
     const pts = pieces.find(x => x.k > 0 && x.r !== YARD);
@@ -318,7 +360,11 @@ export class Tutor {
     const g = this.app.game;
     if (!g || !dec || this.store.off || this.app.practice) return;
     const after = g.state, now = performance.now();
-    const queue = (key, anchor, opp = false) => this.queue.push({ key, anchor, at: Math.max(now, end) + 150, opp, auto: opp ? OPP_MS : 0 });
+    // keep: the player's own stays open while the game goes on, until it is closed
+    const queue = (key, anchor, opp = false, more = {}) => {
+      if (!this.allowed(key) || this.queue.some(q => q.key === key)) return;
+      this.queue.push({ key, anchor, opp, auto: opp ? OPP_MS : 0, keep: !opp, pic: more.pic, at: Math.max(now, more.at ?? end) + 150 });
+    };
     // the player's own move built what the guide suggested: a short «well done» instead of the lesson
     if (this.mine(dec.player) && this.suggested && dec.kind === "play") {
       const own = new Set(this.suggested.cols), had = new Map();
@@ -336,6 +382,17 @@ export class Tutor {
         }
       }
       this.suggested = null;
+    }
+    // what the player's own move brought (a rank, a complete color, a wall, points ...): at the
+    // moment that step lands, not at the player's next decision
+    if (this.mine(dec.player) && !g.over) {
+      const steps = entries && entries.length ? entries : [{ before, after }], ends = this.app.board.stepEnds || [], fresh = [];
+      steps.forEach((e, k) => {
+        const had = new Set(this.owned(e.before, dec.player).map(x => x.id));
+        for (const x of this.owned(e.after, dec.player))
+          if (!had.has(x.id) && this.allowed(x.key) && !fresh.some(f => f.key === x.key)) fresh.push({ ...x, at: entries && entries.length ? ends[k] ?? end : end });
+      });
+      for (const x of fresh.slice(0, OWN_PER_MOVE)) queue(x.key, x.anchor, false, x);
     }
     // a throw with no move at all for this device's player: burnt dice
     if (g.noMove && this.mine(g.noMove.player)) queue("burnt", { board: { dice: true } });
@@ -391,6 +448,7 @@ export class Tutor {
     const info = l && l.card ? `<button class="tu-i" data-tu="card" data-card="${l.card}" title="${esc(this.text("more"))}">i</button>` : "";
     const show = item.play ? `<button class="btn" data-tu="show">${esc(this.text("show"))}</button>` : "";
     el.innerHTML = `<button class="tu-x" data-tu="close" aria-label="${esc(this.text("close"))}">×</button>${info}` +
+      (PICTURES.has(item.key) ? `<div class="tu-pic">${this.lessonPic(item.key, item.pic)}</div>` : "") +
       `<p>${esc(this.text("b_" + item.key))}</p>` +
       (item.opp ? "" : `<div class="tu-btns"><button class="btn primary" data-tu="got">${esc(this.text("got"))}</button>${show}` +
         `<button class="btn link" data-tu="stop">${esc(this.text("stop"))}</button></div>`);
@@ -399,7 +457,10 @@ export class Tutor {
     const rings = (item.rings || []).map(() => { const r = document.createElement("div"); r.className = "tu-ring"; return r; });
     this.root.append(spot, ...rings, el);
     this.bubble = { ...item, el, spot, ringEls: rings, until: item.opp ? performance.now() + (item.auto || OPP_MS) : 0 };
-    if (!item.opp && g) this.turnShown = this.turnKey();
+    if (!item.opp && g) {
+      this.turnShown = this.turnKey();
+      if (item.dec) this.decShown = item.dec;
+    }
     this.place();
     if (g) app.render();
   }
@@ -499,7 +560,7 @@ export class Tutor {
     else if (act === "lesson") this.openLesson(b.dataset.key);
     else if (act === "again") { delete this.store.seen[b.dataset.key]; delete this.snooze[b.dataset.key]; this.save(); this.cache = null; this.openList(); }
     else if (act === "reset") this.openList(true);
-    else if (act === "reset_yes") { this.store = { seen: {}, off: false, intro: false }; this.save(); this.snooze = {}; this.cache = null; this.turnShown = null; this.openList(); }
+    else if (act === "reset_yes") { this.store = { seen: {}, off: false, intro: false, dice: false }; this.save(); this.snooze = {}; this.cache = null; this.turnShown = null; this.openList(); }
     else if (act === "reset_no") this.openList();
     else if (act === "on") { this.store.off = false; this.save(); this.openList(); }
     else if (act === "scene") this.openPractice(+b.dataset.k);
@@ -715,7 +776,7 @@ export class Tutor {
   openLesson(key) {
     const l = BY_KEY.get(key);
     if (!l) return;
-    const top = `<p class="tu-lead">${esc(this.text("b_" + key))}</p>`;
+    const top = (PICTURES.has(key) ? `<div class="tu-pic">${this.lessonPic(key)}</div>` : "") + `<p class="tu-lead">${esc(this.text("b_" + key))}</p>`;
     if (l.card) { this.openCard(l.card, top); return; }
     this.closeCard();
     const el = document.createElement("div");
@@ -792,12 +853,14 @@ export class Tutor {
   }
 
   // ------------------------------------------------------------ the short intro (#152)
-  // Five cards the first time this device opens a game (the one-color game: the first card and
-  // «every 6 throws again»). Reset in the lesson list brings it back.
+  // Eight cards the first time this device opens a game (the one-color game: the first card and
+  // «every 6 throws again»). The cards on the dice (v3.10.0) also come once to who saw the older intro. Reset in the lesson list brings it back.
   maybeIntro() {
     const g = this.app.game;
-    if (!g || this.store.intro || this.store.off || this.intro || this.app.practice) return;
-    this.introCards = g.mode === "one" ? ["intro_1", "intro_six"] : ["intro_1", "intro_2", "intro_3", "intro_4", "intro_5"];
+    if (!g || this.store.off || this.intro || this.app.practice) return;
+    if (this.store.intro && (this.store.dice || g.mode === "one")) return;
+    this.introCards = g.mode === "one" ? ["intro_1", "intro_six"] : this.store.intro ? DICE_CARDS
+      : ["intro_1", ...DICE_CARDS, "intro_3", "intro_4", "intro_5"];
     this.introAt = 0;
     const el = document.createElement("div");
     el.className = "tu-modal tu-intro";
@@ -822,10 +885,28 @@ export class Tutor {
     this.intro.remove();
     this.intro = null;
     this.store.intro = true;
+    if (this.introCards.includes(DICE_CARDS[0])) this.store.dice = true;
     this.save();
   }
 
-  introPic(k) {
+  // the picture of a lesson; p: the dice and colors of this moment (from the list: an example)
+  lessonPic(key, p) {
+    if (key === "two_dice") return this.introPic("intro_2");
+    if (key === "one_die") return this.introPic("intro_one", p);
+    const C = COLORS, q = { can: 0, cannot: 3, ...p }, s = body => `<svg viewBox="0 0 160 80" width="200" height="100" aria-hidden="true">${body}</svg>`;
+    if (key === "nest_full")          // the full nest; one die for the other color; a 6 brings the hunter
+      return s([0, 1, 2, 3].map(i => cellSvg(26 + i * 18, 16, C[q.cannot]) + pawnSvg(C[q.cannot], 26 + i * 18, 11, 0.6)).join("") +
+        '<path d="M104 16l5 6 10-13" fill="none" stroke="#4f9a2a" stroke-width="3.5"/>' +
+        dieSvg(22, 56, 4) + dieSvg(48, 56, 2) + crossSvg(48, 56) + '<path d="M78 34v40" stroke="#ccc"/>' + dieSvg(98, 56, 6) + arrowSvg("M114 56h14") + pawnSvg(C[q.cannot], 143, 53, 0.9));
+    // a rank: what it brings, and how far back a hit sends it
+    const m = key === "marshal", t = this.text("times", { n: this.params()[m ? "mm" : "gm"] }), back = this.text("minus", { n: this.params().back });
+    return s([0, 1, 2, 3, 4, 5].map(i => cellSvg(20 + i * 24, 64)).join("") + pawnSvg(C[q.can], 140, 50, 1.1) + starSvg(140, 26, m ? "#f2c200" : "#cfd3d8") +
+      `<text x="112" y="32" text-anchor="middle" font-size="15" font-weight="700" fill="#4f9a2a">${esc(t)}</text>` +
+      arrowSvg("M126 52Q76 26 24 54", "#b83b37") + `<text x="66" y="30" text-anchor="middle" font-size="15" font-weight="700" fill="#b83b37">${esc(back)}</text>` +
+      `<g opacity=".45">${pawnSvg(C[q.can], 20, 55, 0.8)}</g>`);
+  }
+
+  introPic(k, p) {
     const C = COLORS, s = body => `<svg viewBox="0 0 160 80" width="200" height="100" aria-hidden="true">${body}</svg>`;
     if (k === "intro_1") {
       let b = '<circle cx="80" cy="40" r="34" fill="#f0e6c8" stroke="#b59c6c" stroke-width="3"/>';
@@ -834,6 +915,19 @@ export class Tutor {
     }
     if (k === "intro_2") return s(dieSvg(44, 30, 5) + dieSvg(72, 30, 2) + pawnSvg(C[0], 104, 40) + pawnSvg(C[3], 128, 40) +
       '<path d="M44 46q20 26 58 4M72 46q30 30 54 4" fill="none" stroke="#999" stroke-dasharray="3 3"/>');
+    // a 6 takes a piece out of the yard to its gate
+    if (k === "intro_out") return s(yardSvg(42, 42, C[0]) + pawnSvg(C[0], 42, 38, 0.9) + dieSvg(80, 16, 6) + arrowSvg("M64 42h30") +
+      cellSvg(112, 50, C[0], true) + pawnSvg(C[0], 112, 38, 0.9) + cellSvg(131, 50) + cellSvg(150, 50));
+    // only one color can move: one die is played, the other burns
+    if (k === "intro_one") {
+      const q = { dice: [5, 3], can: 0, cannot: 3, ...p };
+      return s(dieSvg(20, 26, q.dice[0]) + dieSvg(20, 56, q.dice[1]) + crossSvg(20, 56) +
+        pawnSvg(C[q.can], 56, 20, 0.9) + arrowSvg("M70 24h26") + [106, 124, 142].map(x => cellSvg(x, 26)).join("") + '<path d="M44 42h108" stroke="#ddd"/>' +
+        yardSvg(56, 61, C[q.cannot], 15) + pawnSvg(C[q.cannot], 56, 58, 0.8) + arrowSvg("M78 61h22", "#bbb") + crossSvg(116, 61));
+    }
+    // with a 6 one color plays both dice: out with the 6, on with the other
+    if (k === "intro_must") return s(dieSvg(48, 14, 6) + dieSvg(108, 14, 4) + yardSvg(20, 54, C[0], 15) + pawnSvg(C[0], 20, 51, 0.8) + arrowSvg("M36 40Q48 28 58 42") +
+      cellSvg(64, 60, C[0], true) + arrowSvg("M72 44Q104 20 134 42") + [82, 100, 118].map(x => cellSvg(x, 60)).join("") + cellSvg(140, 60) + pawnSvg(C[0], 140, 50, 0.8));
     if (k === "intro_3") return s(`<svg x="14" y="10" width="64" height="56" viewBox="0 4 46 38">${WALL_SVG}</svg><svg x="88" y="6" width="64" height="64" viewBox="0 0 64 64">${castleSvg(C[1])}</svg>`);
     if (k === "intro_4") return s(pawnSvg(C[0], 80, 46, 2) + '<path d="M80 2l3.6 7.4 8.1 1.2-5.9 5.7 1.4 8.1L80 20.6l-7.2 3.8 1.4-8.1-5.9-5.7 8.1-1.2z" fill="#f2c200" stroke="#8a6d00"/>');
     if (k === "intro_5") return s(`<svg x="30" y="10" width="60" height="60" viewBox="0 0 44 44">${tunnelSvg(C[2])}</svg>` +

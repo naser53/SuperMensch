@@ -942,13 +942,19 @@ artifact DukyKi8DA3xtvCYKiDUVyT). Code: `js/tutor.js` (`Tutor`, one per page, `A
 `js/tutor-strings.js` (fa, en, de; numbers in `{braces}` come from the room's rules, `Tutor.params`).
 * **Moment lessons:** when a rule first comes up, or first becomes possible, for a player at this
   device, a spotlight (the screen dims around it) falls on that part of the board or the panel and a
-  bubble explains it, with «Got it», «Stop teaching me» and a small ×. At most one lesson per turn
+  bubble explains it, with «Got it», «Stop teaching me» and a small ×. At most one lesson per decision
   (the most important first: what can be done now, then the dice, then what the pieces became).
   Only the player whose decision it is sees it. Closed without «Got it», it comes back two rounds
   later. Lessons of a rule that is off in the room never come (`LESSONS[].need`). The page has no
   rules engine: `Tutor.detect` only reads what the server already sends (the decision, its
   click-by-click sequences with the state after each step, each state's walls and castles `x.s`,
   what stops a piece `x.b`).
+* **At the moment itself** (owner, 2026-12-26, v3.10.0): what the player's own move brought is explained
+  when that step lands, whoever's turn it is by then: `Tutor.afterMove` compares `Tutor.owned` (complete
+  color, ranks, walls, clean piece ...) before and after each step and queues what is new, two at most per
+  move; these bubbles stay until closed. `detect` still offers what was missed, once per turn. `one_die`
+  (two dice, no 6, only one color can move: rules 4.2) comes before every other lesson of a decision.
+  Small pictures: `Tutor.lessonPic` / `introPic`.
 * **You can do it now** (`can_wall`, `can_castle`): a sequence whose last state has a new wall or
   castle of the player's colors. The piece and the fields of the new wall light up; «Show me» selects
   that piece (its target fields light up as after a tap) and draws the move (`Tutor.preview`, honoured
@@ -972,7 +978,8 @@ artifact DukyKi8DA3xtvCYKiDUVyT). Code: `js/tutor.js` (`Tutor`, one per page, `A
   (asks once) brings back every lesson and the intro; it also turns the guide back on after «Stop».
   Kept per device in localStorage `supermensch-guide` = `{ seen, off, intro }` (temporary users have
   no lasting account).
-* **Short intro** (#152): five cards with a small picture each, the first time this device opens a
+* **Short intro** (#152): eight cards with a small picture each (four on the dice, `DICE_CARDS`, shown once
+  also to who saw the older intro: `dice` in the store), the first time this device opens a
   game as a player (the one-color game: the first card and «every 6 throws again»).
 * **First page** (#153): one bubble at a time for the room list, the search, a new room's players and
   its passkey, and the colors of a picked name (`FIRST`, `Tutor.checkFirstPage`); closed without «Got

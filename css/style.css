@@ -513,6 +513,8 @@ label.check.on { color: var(--accent); }
 .tu-card .tu-lead { font-weight: 700; }
 .tu-intro .tu-card { text-align: center; }
 .tu-pic { display: flex; justify-content: center; margin-bottom: 6px; }
+.tu-bubble .tu-pic { margin: 0 20px 4px; }
+.tu-bubble .tu-pic svg { width: 180px; height: 90px; }
 .tu-dots { display: flex; justify-content: center; gap: 6px; margin: 6px 0 10px; }
 .tu-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
 .tu-dots i.on { background: var(--accent); }
