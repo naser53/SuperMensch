@@ -4,6 +4,11 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.11.1 (2026-12-26)
+
+* The **Dice source** is picked per room (owner, #174): Standard (default) or System clock, next to each room
+  in the admin's room list, from the next throw on. It replaces the server-wide setting of v3.11.0.
+
 ## v3.11.0 (2026-12-26)
 
 * Admin, Initial settings: **Dice source** (owner, #172). Standard (default) is the secure random generator

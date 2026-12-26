@@ -8,7 +8,7 @@
 
 import { StoredObject } from "./stored.js";
 import { Config } from "../js/config.js";
-import { DICE_SOURCES, PasskeyGate, ROOMS_PER_CREATOR, Room, USERS, checkSetup, claimSeats, cleanName, cleanPasskey, cleanRules, isGameId, newGameId, newPasskey, roomStats, rulesFor, setDiceSource } from "./core.js";
+import { PasskeyGate, ROOMS_PER_CREATOR, Room, USERS, checkSetup, claimSeats, cleanName, cleanPasskey, cleanRules, isGameId, newGameId, newPasskey, roomStats, rulesFor } from "./core.js";
 import { adminApi } from "./admin.js";
 import { practice } from "./practice.js";
 import { cleanId, iceFor, relayReady, sfu, voiceCan, voiceMode, voiceReady, VOICE_MODES } from "./voice.js";
@@ -64,7 +64,6 @@ async function api(req, env, url) {
   if (parts[0] === "practice" && req.method === "POST") return json(practice(body && body.scene, (body && body.picks) || []));   // the guide's scenes; nothing is stored
   // the server-wide settings every game page reads: the admin's piece and board colors (null = default)
   const settings = async () => ({ colors: await lobby.colors(), board: await lobby.board(), rings: await lobby.rings(), hunter: await lobby.hunter(), headAngle: await lobby.headAngle(), points: await lobby.points(), headring: await lobby.headring(), rankrings: await lobby.rankrings(),
-    dice: await lobby.dice(),
     voice: { on: await lobby.voiceOn(), ready: voiceReady(env), relay: relayReady(env), chosen: await lobby.voiceMode(), mode: voiceMode(env, await lobby.voiceMode()) },
     defaults: Config.PIECE_COLORS, boardDefaults: Config.BOARD_COLORS, ringDefaults: Config.RING_COLORS,
     headringDefault: { mode: Config.HEAD_RING.MODE, from: Math.round(Config.HEAD_RING.FROM * 100), to: Math.round(Config.HEAD_RING.TO * 100) } });
@@ -178,7 +177,6 @@ export class Lobby extends StoredObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS results (id INTEGER PRIMARY KEY AUTOINCREMENT, game TEXT NOT NULL,
       at INTEGER, result TEXT, stats TEXT, hidden INTEGER NOT NULL DEFAULT 0)`);
     this._seed();
-    setDiceSource(this.dice());        // every request opens the lobby first, so rooms never throw before this
   }
 
   // the permanent users user1 .. user10 when there is none (the first start, or after a data reset)
@@ -253,19 +251,6 @@ export class Lobby extends StoredObject {
     if (!VOICE_MODES.includes(m)) throw new Error("bad voice mode");
     this.sql.exec(`INSERT OR REPLACE INTO settings (k, v) VALUES ('voicemode', ?)`, JSON.stringify(m));
     return this.voiceMode();
-  }
-
-  // where the dice come from (server/core.js DICE_SOURCES): "standard" (default) or "clock"
-  dice() {
-    const r = this.sql.exec(`SELECT v FROM settings WHERE k = 'dice'`).toArray();
-    return r.length && JSON.parse(r[0].v) === "clock" ? "clock" : "standard";
-  }
-
-  setDice(s) {
-    if (!DICE_SOURCES.includes(s)) throw new Error("bad dice source");
-    this.sql.exec(`INSERT OR REPLACE INTO settings (k, v) VALUES ('dice', ?)`, JSON.stringify(s));
-    setDiceSource(s);
-    return this.dice();
   }
 
   // what a room needs to decide who may talk: the switch, the ticked players and the mode
@@ -532,7 +517,6 @@ export class Lobby extends StoredObject {
         if (ks.length) this.sql.exec(`INSERT INTO ${name} (${ks.join(", ")}) VALUES (${ks.map(() => "?").join(", ")})`, ...ks.map(k => row[k]));
       }
     }
-    setDiceSource(this.dice());
   }
 
   // the finished games of every room, newest first
@@ -668,6 +652,15 @@ export class GameRoom extends StoredObject {
     if (!room) throw new Error("no such game");
     const setup = room.setEngine(engine);
     this.sql.exec(`UPDATE meta SET v = ? WHERE k = 'setup'`, JSON.stringify(setup));
+  }
+
+  // the admin changes where this room's dice come from
+  setDice(source) {
+    const room = this._load();
+    if (!room) throw new Error("no such game");
+    const setup = room.setDice(source);
+    this.sql.exec(`UPDATE meta SET v = ? WHERE k = 'setup'`, JSON.stringify(setup));
+    return setup;
   }
 
   setName(name) {

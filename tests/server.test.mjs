@@ -1,7 +1,7 @@
 // Server logic tests (server/core.js).   npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DICE_SOURCES, clockRandom, diceRandom, setDiceSource, Room, gameStats, roomStats, checkSetup, claimSeats, cleanBoard, cleanColors, cleanRings, cleanName, cleanRules, colorsKeep, editSetup, isGameId, newGameId, parseDebug, pickColors, diceTurns, ruleDefaults, rulesFor, withEngine, newPasskey, cleanPasskey, PasskeyGate, PASSKEY_TRIES, PASSKEY_WAIT_MS } from "../server/core.js";
+import { clockRandom, cryptoRandom, withDice, Room, gameStats, roomStats, checkSetup, claimSeats, cleanBoard, cleanColors, cleanRings, cleanName, cleanRules, colorsKeep, editSetup, isGameId, newGameId, parseDebug, pickColors, diceTurns, ruleDefaults, rulesFor, withEngine, newPasskey, cleanPasskey, PasskeyGate, PASSKEY_TRIES, PASSKEY_WAIT_MS } from "../server/core.js";
 import { ENGINE_LEVELS } from "../js/ai.js";
 import { Table, fingerprint } from "../js/table.js";
 import { mulberry32, TUN } from "../js/engine.js";
@@ -31,19 +31,21 @@ test("dice source: the system clock is fair, also for two dice thrown together, 
     assert.ok(Math.abs(pairs / N - 1 / 6) < 0.012, `pairs ${pairs / N}`);
     assert.ok(Math.abs(next / N - 1 / 6) < 0.012, `next number ${next / N}`);
   }
-  // standard unless the admin picks the clock; a room that is being played follows at once
-  const room = new Room(checkSetup({ mode: "two", colors: 6, seats: twoSeats(1, 2) }, users));
-  assert.equal(room.table.game.rng, diceRandom);
-  assert.deepEqual(DICE_SOURCES, ["standard", "clock"]);
-  const real = crypto.getRandomValues;
-  let calls = 0;
-  crypto.getRandomValues = a => { calls++; return real.call(crypto, a); };
-  try {
-    diceRandom(); assert.equal(calls, 1);
-    setDiceSource("clock"); diceRandom(); assert.equal(calls, 1);
-    newPasskey(); assert.equal(calls, 2);                 // passkeys never come from the clock
-    setDiceSource("nonsense"); diceRandom(); assert.equal(calls, 3);
-  } finally { crypto.getRandomValues = real; setDiceSource("standard"); }
+  // standard unless the admin picks the clock for a room; only that room follows, from its next throw
+  const su = checkSetup({ mode: "two", colors: 6, dice: "clock", seats: twoSeats(1, 2) }, users);
+  assert.equal(su.dice, undefined);                       // not for the maker of a room to pick
+  const room = new Room(su), other = new Room(su);
+  assert.equal(room.table.game.rng, cryptoRandom);
+  const clock = room.setDice("clock");
+  assert.equal(clock.dice, "clock");
+  assert.equal(room.table.game.rng, clockRandom);
+  assert.equal(other.table.game.rng, cryptoRandom);
+  assert.equal(new Room(clock, room.events).table.game.rng, clockRandom);              // loaded again
+  assert.equal(editSetup(clock, [{ user: 2 }, { user: 1 }], users).setup.dice, "clock");
+  assert.equal(withDice(clock, "standard").dice, undefined);
+  assert.throws(() => withDice(clock, "coin"));
+  assert.equal(room.setDice("standard").dice, undefined);
+  assert.equal(room.table.game.rng, cryptoRandom);
 });
 
 test("game ids are short and readable", () => {

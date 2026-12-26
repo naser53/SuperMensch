@@ -138,20 +138,24 @@ test("voice on the Linux server: the admin picks the mode; peer to peer, offers 
   } finally { await s.stop(); }
 });
 
-test("dice source: standard by default, set by the admin only, kept over a restart", async () => {
+test("dice source: per room, standard by default, set by the admin only, kept over a restart", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sm-"));
-  const get = async s => (await (await fetch(s.base + "/api/settings")).json()).dice;
-  const set = (s, source, h = H) => fetch(`${s.base}/api/admin/dice`, { method: "POST", headers: h, body: JSON.stringify({ source }) });
-  let s = await start(dir);
+  const post = (s, p, b, h = H) => fetch(`${s.base}/api/${p}`, { method: "POST", headers: h, body: JSON.stringify(b) });
+  const dice = async (s, id) => (await (await post(s, "admin/games", {})).json()).find(g => g.id === id).setup.dice || "standard";
+  const live = async (s, id) => (await (await fetch(`${s.base}/api/games/${id}`)).json()).setup.dice || "standard";
+  const setup = { mode: "two", colors: 4, seats: [{ user: 1, colors: [0, 2] }, { ai: true, colors: [1, 3] }] };
+  let s = await start(dir), a, b;
   try {
-    assert.equal(await get(s), "standard");
-    assert.equal((await set(s, "clock", { "content-type": "application/json" })).status, 403);
-    assert.equal((await set(s, "coin")).status, 400);
-    assert.equal(await get(s), "standard");
-    assert.equal((await (await set(s, "clock")).json()).dice, "clock");
+    a = (await (await post(s, "games", { name: "A", setup })).json()).id;
+    b = (await (await post(s, "games", { name: "B", setup })).json()).id;
+    assert.equal(await dice(s, a), "standard");
+    assert.equal((await post(s, "admin/dice", { id: a, source: "clock" }, { "content-type": "application/json" })).status, 403);
+    assert.equal((await post(s, "admin/dice", { id: a, source: "coin" })).status, 400);
+    assert.equal((await post(s, "admin/dice", { id: a, source: "clock" })).status, 200);
+    assert.deepEqual([await dice(s, a), await live(s, a), await dice(s, b), await live(s, b)], ["clock", "clock", "standard", "standard"]);
   } finally { await s.stop(); }
   s = await start(dir);
-  try { assert.equal(await get(s), "clock"); } finally { await s.stop(); }
+  try { assert.deepEqual([await dice(s, a), await live(s, a), await live(s, b)], ["clock", "clock", "standard"]); } finally { await s.stop(); }
 });
 
 // rooms by anyone (owner, 2026-12-25, issues 139 to 146)
