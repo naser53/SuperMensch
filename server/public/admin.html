@@ -34,6 +34,12 @@
   button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   input, select { font: inherit; padding: 3px 6px; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  /* a player: number, name, Rename and Voice on one line, on a phone too (owner, 2026-12-26) */
+  .user-row { flex-wrap: nowrap; }
+  .user-row code { flex: none; min-width: 18px; text-align: center; }
+  .user-row input[data-uid] { min-width: 0; }
+  .user-row button, .user-row label { flex: none; white-space: nowrap; }
+  @media (max-width: 700px) { .user-row { gap: 6px; } .user-row input[data-uid] { flex: 0 1 100px; width: 0; box-sizing: border-box; } }
   .muted { color: var(--muted); font-size: 13px; }
   .err { color: #b00; } .ok { color: #070; }
   code { background: #eee; padding: 0 4px; border-radius: 4px; }
