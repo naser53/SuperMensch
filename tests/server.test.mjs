@@ -1,7 +1,7 @@
 // Server logic tests (server/core.js).   npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Room, gameStats, roomStats, checkSetup, claimSeats, cleanBoard, cleanColors, cleanRings, cleanName, cleanRules, colorsKeep, editSetup, isGameId, newGameId, parseDebug, pickColors, diceTurns, ruleDefaults, rulesFor, withEngine, newPasskey, cleanPasskey, PasskeyGate, PASSKEY_TRIES, PASSKEY_WAIT_MS } from "../server/core.js";
+import { DICE_SOURCES, clockRandom, diceRandom, setDiceSource, Room, gameStats, roomStats, checkSetup, claimSeats, cleanBoard, cleanColors, cleanRings, cleanName, cleanRules, colorsKeep, editSetup, isGameId, newGameId, parseDebug, pickColors, diceTurns, ruleDefaults, rulesFor, withEngine, newPasskey, cleanPasskey, PasskeyGate, PASSKEY_TRIES, PASSKEY_WAIT_MS } from "../server/core.js";
 import { ENGINE_LEVELS } from "../js/ai.js";
 import { Table, fingerprint } from "../js/table.js";
 import { mulberry32, TUN } from "../js/engine.js";
@@ -12,6 +12,39 @@ import { LANGS } from "../js/i18n.js";
 
 const users = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: `user${i + 1}` }));
 const twoSeats = (...who) => who.map((w, i) => (w === "ai" ? { ai: true, colors: [i, i + 3] } : { user: w, colors: [i, i + 3] }));
+
+test("dice source: the system clock is fair, also for two dice thrown together, and a room uses the chosen one", () => {
+  const N = 60000, faces = Array(6).fill(0);
+  let pairs = 0, next = 0;
+  // the same microsecond for all dice: the worst case of a fast computer; and the real clock
+  for (const rng of [() => clockRandom(1798280446123456), () => clockRandom()]) {
+    faces.fill(0); pairs = next = 0;
+    for (let k = 0; k < N; k++) {
+      const u = rng(), v = rng();
+      assert.ok(u >= 0 && u < 1);
+      const a = Math.floor(u * 6), b = Math.floor(v * 6);
+      faces[a]++; faces[b]++;
+      if (a === b) pairs++;
+      if (b === (a + 1) % 6) next++;
+    }
+    for (const f of faces) assert.ok(Math.abs(f / (2 * N) - 1 / 6) < 0.008, `face share ${f / (2 * N)}`);
+    assert.ok(Math.abs(pairs / N - 1 / 6) < 0.012, `pairs ${pairs / N}`);
+    assert.ok(Math.abs(next / N - 1 / 6) < 0.012, `next number ${next / N}`);
+  }
+  // standard unless the admin picks the clock; a room that is being played follows at once
+  const room = new Room(checkSetup({ mode: "two", colors: 6, seats: twoSeats(1, 2) }, users));
+  assert.equal(room.table.game.rng, diceRandom);
+  assert.deepEqual(DICE_SOURCES, ["standard", "clock"]);
+  const real = crypto.getRandomValues;
+  let calls = 0;
+  crypto.getRandomValues = a => { calls++; return real.call(crypto, a); };
+  try {
+    diceRandom(); assert.equal(calls, 1);
+    setDiceSource("clock"); diceRandom(); assert.equal(calls, 1);
+    newPasskey(); assert.equal(calls, 2);                 // passkeys never come from the clock
+    setDiceSource("nonsense"); diceRandom(); assert.equal(calls, 3);
+  } finally { crypto.getRandomValues = real; setDiceSource("standard"); }
+});
 
 test("game ids are short and readable", () => {
   for (let k = 0; k < 200; k++) assert.ok(isGameId(newGameId()));

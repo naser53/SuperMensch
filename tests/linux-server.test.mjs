@@ -138,6 +138,22 @@ test("voice on the Linux server: the admin picks the mode; peer to peer, offers 
   } finally { await s.stop(); }
 });
 
+test("dice source: standard by default, set by the admin only, kept over a restart", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sm-"));
+  const get = async s => (await (await fetch(s.base + "/api/settings")).json()).dice;
+  const set = (s, source, h = H) => fetch(`${s.base}/api/admin/dice`, { method: "POST", headers: h, body: JSON.stringify({ source }) });
+  let s = await start(dir);
+  try {
+    assert.equal(await get(s), "standard");
+    assert.equal((await set(s, "clock", { "content-type": "application/json" })).status, 403);
+    assert.equal((await set(s, "coin")).status, 400);
+    assert.equal(await get(s), "standard");
+    assert.equal((await (await set(s, "clock")).json()).dice, "clock");
+  } finally { await s.stop(); }
+  s = await start(dir);
+  try { assert.equal(await get(s), "clock"); } finally { await s.stop(); }
+});
+
 // rooms by anyone (owner, 2026-12-25, issues 139 to 146)
 test("rooms by anyone: typed passkey, temporary players, delete by the maker, stats, play again in place, data reset", async () => {
   const s = await start(fs.mkdtempSync(path.join(os.tmpdir(), "sm-")));

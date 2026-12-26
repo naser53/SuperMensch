@@ -720,7 +720,9 @@ earlier sketch (browser dice, PINs).
 * **Stored objects** (SQLite, `server/node/runtime.mjs`): `Lobby` (users, games, results) and one
   `GameRoom` per game. Each game has a GameID (`K7QX-42`, made by the server) and a GameName
   (typed by its creator); the first page lists every room, finished ones too (section 12.5; until v3.5.2 a room left the list after `openDays` idle days or when its game ended).
-* **The server throws the dice** (crypto) and checks every move with the same engine (`Room` in
+* **The server throws the dice** (`diceRandom` in `server/core.js`: crypto, or the system clock when the admin
+  picks it under Initial settings > Dice source; owner, 2026-12-26, #172, v3.11.0; Lobby setting `dice`,
+  `POST /api/admin/dice {source: "standard" | "clock"}`, at once for every room) and checks every move with the same engine (`Room` in
   `server/core.js`); computer seats are played by the server. Devices send `{pick}`, the server
   sends the new events to every device, which replays them (`Table`), so everybody sees the
   opponents' throws live. Several seats can sit at one device. A seat stays with the connected
