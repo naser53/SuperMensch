@@ -66,6 +66,27 @@ export function cryptoRandom() {
   return a[0] / 4294967296;
 }
 
+// Where the dice come from (owner, 2026-12-26, #172): the admin picks for the whole server, at once,
+// also for running rooms. "standard" (default) is cryptoRandom; "clock" is the system's time in
+// microseconds. Two dice thrown together get nearly the same time, so it is mixed with a counter that
+// moves on with every call; without it about half of all throws were pairs. Only dice use this:
+// passkeys and game ids stay on cryptoRandom.
+export const DICE_SOURCES = ["standard", "clock"];
+let diceSource = DICE_SOURCES[0];
+export function setDiceSource(s) { diceSource = DICE_SOURCES.includes(s) ? s : DICE_SOURCES[0]; }
+export function diceRandom() { return diceSource === "clock" ? clockRandom() : cryptoRandom(); }
+
+const mix = x => {
+  x ^= x >>> 16; x = Math.imul(x, 0x85ebca6b);
+  x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35);
+  return (x ^ x >>> 16) >>> 0;
+};
+let clockCalls = 0;
+export function clockRandom(us = (performance.timeOrigin + performance.now()) * 1000) {
+  clockCalls = (clockCalls + 0x9e3779b9) | 0;
+  return mix(mix(Math.floor(us) % 4294967296 | 0) ^ clockCalls) / 4294967296;
+}
+
 // The admin's piece colors: one entry per color of Config.PIECE_COLORS, "#rrggbb" or null (the
 // default). A color equal to its default is stored as null, so a later default change reaches it.
 export function cleanColors(list, defaults = Config.PIECE_COLORS) {
@@ -411,7 +432,7 @@ export function diceTurns(setup, events) {
 }
 
 export class Room {
-  constructor(setup, events = [], rng = cryptoRandom) {
+  constructor(setup, events = [], rng = diceRandom) {
     this.setup = setup;
     this.table = Table.replay(setup, events);
     this.table.game.rng = rng;

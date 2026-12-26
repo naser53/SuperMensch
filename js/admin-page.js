@@ -111,6 +111,13 @@ $("#voiceOn").onchange = async () => {
   catch (e) { show("#voiceMsg", e.message, true); }
 };
 
+// where the dice come from, for the whole server (server/core.js DICE_SOURCES)
+const showDice = d => document.querySelectorAll("[name=dice]").forEach(x => { x.checked = x.value === (d.dice || "standard"); });
+document.querySelectorAll("[name=dice]").forEach(x => x.onchange = async () => {
+  try { showDice(await api("admin/dice", { source: x.value })); show("#diceMsg", T("saved_dot")); }
+  catch (e) { show("#diceMsg", e.message, true); }
+});
+
 // the piece colors of every game (server settings): a color picker each, and a way back to the default
 const BOARD_NAMES = ["surface", "edge"];
 // one color picker with a Default button; kind "col" (pieces), "rng" (points ring and bar) or "brd" (board)
@@ -124,6 +131,7 @@ async function loadColors(d) {
   $("#headAngle").value = String(d.headAngle ?? 0);
   showPoints(d);
   showVoice(d);
+  showDice(d);
   $("#colors").innerHTML = d.defaults.map((def, i) => picker("col", i, COLOR_NAMES[lang][i] || T("color_n", { n: N(i + 1) }), d.colors[i], def)).join("");
   $("#ringColors").innerHTML = (d.ringDefaults || []).map((def, i) => picker("rng", i, COLOR_NAMES[lang][i] || T("color_n", { n: N(i + 1) }), (d.rings || [])[i], def)).join("");
   $("#boardColors").innerHTML = (d.boardDefaults || []).map((def, i) => picker("brd", i, T(BOARD_NAMES[i]), (d.board || [])[i], def)).join("");

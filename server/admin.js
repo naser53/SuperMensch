@@ -60,6 +60,10 @@ export async function adminApi(what, body, { env, lobby, settings, json, fail })
     await lobby.setHunter(body.hunter);
     return json(await settings());
   }
+  if (what === "dice" && body) {            // where the dice come from: "standard" or "clock"
+    await lobby.setDice(body.source);
+    return json(await settings());
+  }
   // the game rules (Config.RULES) for every room made from now on; no rules in the body: just read them
   if (what === "rules" && body) {
     if (body.rules !== undefined) await lobby.setRules(cleanRules(body.rules));
