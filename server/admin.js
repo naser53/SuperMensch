@@ -3,7 +3,7 @@
 // Returns a Response, or null when <what> is not an admin route (the worker answers 404).
 
 import { Config } from "../js/config.js";
-import { cleanBoard, cleanRings, cleanColors, cleanName, cleanPasskey, cleanRules, editSetup, isGameId, newPasskey, ruleDefaults, withEngine } from "./core.js";
+import { cleanBoard, cleanRings, cleanColors, cleanName, cleanPasskey, cleanRules, editSetup, isGameId, newPasskey, ruleDefaults, withDice, withEngine } from "./core.js";
 
 export async function adminApi(what, body, { env, lobby, settings, json, fail }) {
   if (what === "check") return json({ ok: true });
@@ -60,10 +60,6 @@ export async function adminApi(what, body, { env, lobby, settings, json, fail })
     await lobby.setHunter(body.hunter);
     return json(await settings());
   }
-  if (what === "dice" && body) {            // where the dice come from: "standard" or "clock"
-    await lobby.setDice(body.source);
-    return json(await settings());
-  }
   // the game rules (Config.RULES) for every room made from now on; no rules in the body: just read them
   if (what === "rules" && body) {
     if (body.rules !== undefined) await lobby.setRules(cleanRules(body.rules));
@@ -75,6 +71,14 @@ export async function adminApi(what, body, { env, lobby, settings, json, fail })
     const { setup, keep } = editSetup(old, body.seats, await lobby.roomUsers(body.id));
     await env.ROOM.get(env.ROOM.idFromName(body.id)).edit(setup, keep);
     return json(await lobby.setSetup(body.id, setup));
+  }
+  if (what === "dice" && body && isGameId(body.id)) {        // where a room's dice come from: "standard" or "clock"
+    const old = await lobby.setupOf(body.id);
+    if (!old) return fail("no such game", 404);
+    const setup = withDice(old, body.source);
+    await env.ROOM.get(env.ROOM.idFromName(body.id)).setDice(body.source);
+    await lobby.updateSetup(body.id, setup);
+    return json(await lobby.allGames());
   }
   if (what === "engine" && body && isGameId(body.id)) {      // the computer's level in a room
     const old = await lobby.setupOf(body.id);

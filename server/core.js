@@ -66,15 +66,18 @@ export function cryptoRandom() {
   return a[0] / 4294967296;
 }
 
-// Where the dice come from (owner, 2026-12-26, #172): the admin picks for the whole server, at once,
-// also for running rooms. "standard" (default) is cryptoRandom; "clock" is the system's time in
-// microseconds. Two dice thrown together get nearly the same time, so it is mixed with a counter that
+// Where a room's dice come from (owner, 2026-12-26, #172, #174): setup.dice, picked by the admin per
+// room, from the next throw on. "standard" (default, not stored) is cryptoRandom; "clock" is the system's
+// time in microseconds. Two dice thrown together get nearly the same time, so it is mixed with a counter that
 // moves on with every call; without it about half of all throws were pairs. Only dice use this:
 // passkeys and game ids stay on cryptoRandom.
 export const DICE_SOURCES = ["standard", "clock"];
-let diceSource = DICE_SOURCES[0];
-export function setDiceSource(s) { diceSource = DICE_SOURCES.includes(s) ? s : DICE_SOURCES[0]; }
-export function diceRandom() { return diceSource === "clock" ? clockRandom() : cryptoRandom(); }
+export function diceRng(setup) { return setup.dice === "clock" ? clockRandom : cryptoRandom; }
+export function withDice(setup, source) {
+  if (!DICE_SOURCES.includes(source)) throw new Error("bad dice source");
+  const { dice: _, ...rest } = setup;
+  return source === "clock" ? { ...rest, dice: source } : rest;
+}
 
 const mix = x => {
   x ^= x >>> 16; x = Math.imul(x, 0x85ebca6b);
@@ -82,7 +85,8 @@ const mix = x => {
   return (x ^ x >>> 16) >>> 0;
 };
 let clockCalls = 0;
-export function clockRandom(us = (performance.timeOrigin + performance.now()) * 1000) {
+export function clockRandom(us) {
+  if (us === undefined) us = (performance.timeOrigin + performance.now()) * 1000;
   clockCalls = (clockCalls + 0x9e3779b9) | 0;
   return mix(mix(Math.floor(us) % 4294967296 | 0) ^ clockCalls) / 4294967296;
 }
@@ -174,6 +178,7 @@ export function editSetup(old, seats, users) {
   const setup = checkSetup({ mode: old.mode, colors: old.colors, level: old.level, corridor: old.corridor, engine: old.engine,
     seats: (seats || []).map((s, i) => ({ ...(s.ai ? { ai: true } : { user: s.user }), colors: seatColors(old.mode, old.colors, i) })) }, users);
   if (old.rules) setup.rules = old.rules;          // the room keeps the rules it was made with
+  if (old.dice) setup.dice = old.dice;             // where its dice come from
   if (old.byUser) setup.byUser = true;             // and who made it (no voice chat in a player's room)
   const keep = setup.players.length === old.players.length;
   if (keep && !old.autoRetry) delete setup.autoRetry;   // its moves were made without it
@@ -432,7 +437,7 @@ export function diceTurns(setup, events) {
 }
 
 export class Room {
-  constructor(setup, events = [], rng = diceRandom) {
+  constructor(setup, events = [], rng = diceRng(setup)) {
     this.setup = setup;
     this.table = Table.replay(setup, events);
     this.table.game.rng = rng;
@@ -452,6 +457,13 @@ export class Room {
   setEngine(engine) {
     this.setup = withEngine(this.setup, engine);
     this._engines();
+    return this.setup;
+  }
+
+  // the admin changes where the dice come from (DICE_SOURCES), from the next throw on
+  setDice(source) {
+    this.setup = withDice(this.setup, source);
+    this.table.game.rng = diceRng(this.setup);
     return this.setup;
   }
 
