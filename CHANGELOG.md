@@ -4,6 +4,11 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.10.1 (2026-12-26)
+
+* Admin, Players tab: on a phone the name box is less than half as wide, so Rename and Voice stay on the
+  player's line (owner).
+
 ## v3.10.0 (2026-12-26)
 
 * The guide speaks at the moment something happens (owner): what the player's own move brought (a

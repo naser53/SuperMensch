@@ -77,7 +77,7 @@ async function redraw() {
 
 async function loadUsers() {
   users = await api("users");
-  $("#users").innerHTML = users.map(u => `<div class="row"><code>${u.id}</code>
+  $("#users").innerHTML = users.map(u => `<div class="row user-row"><code>${u.id}</code>
     <input data-uid="${u.id}" value="${esc(u.name)}" size="20"><button data-ren="${u.id}">${E("rename")}</button>
     <label title="${E("voice_tip")}"><input type="checkbox" data-uvoice="${u.id}" ${u.voice ? "checked" : ""}> ${E("voice")}</label></div>`).join("") +
     `<div id="renMsg"></div>`;
