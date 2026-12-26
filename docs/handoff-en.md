@@ -738,6 +738,9 @@ earlier sketch (browser dice, PINs).
   (wrong: close 4002 or error "passkey"; 5 wrong in 5 minutes: "passkey wait", `PasskeyGate` in
   `server/core.js`). The first page shows the typed passkey as dots (a password box; owner, 2026-11-09). Looking and reading the moves need no passkey. The player list of open rooms
   (`GET /api/games`) never carries it.
+  **Names kept** (owner, 2026-12-26; v3.11.2): Start keeps the picked names per room in localStorage
+  `supermensch-seats`; opening that room again picks them (if nobody else plays them), so the
+  player's colors and animal show and Start works at once. Tapping the name unpicks it.
 * Steps: M0 table layer (done) · M1 server, lobby, admin, dev page, deploy (done) ·
   M2 the 3D game on the server (`play?game=ID&seats=0,2`: `App.startOnline`; seats played elsewhere count
   as computer players on this device; server events are played one by one in `tick` → `nextEvent`) · M3 seats on one device, reconnect · M4 scores and history pages ·

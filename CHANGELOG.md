@@ -4,6 +4,11 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.11.2 (2026-12-26)
+
+* The first page **remembers your name per room** (owner): after one Start, opening the room again picks the
+  same names (with their colors and animal), so a returning player only taps Start. Tap the name to change it.
+
 ## v3.11.1 (2026-12-26)
 
 * The **Dice source** is picked per room (owner, #174): Standard (default) or System clock, next to each room
