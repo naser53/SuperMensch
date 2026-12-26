@@ -227,6 +227,15 @@ class App {
     return h + `<div class="room-foot"><button class="btn" data-act="rooms_reload">${this.T("rooms_reload")}</button></div>`;
   }
 
+  // the names this device played in a room last time, if nobody else plays them now: picked again
+  // when the room opens, so a returning player only taps Start (owner, 2026-12-26). Their colors and
+  // animal are kept with the name on the server, so they come back too.
+  keptSeats(id) {
+    const r = (Array.isArray(this.rooms) ? this.rooms : []).find(x => x.id === id);
+    if (!r) return [];
+    return seatsOf(id).filter(i => r.players[i] && !r.players[i].isAi && !(r.held || []).includes(i));
+  }
+
   // ------------------------------------------------------------ a new room (owner, 2026-12-25)
   // Anyone makes a room: its name, the board, the players (permanent users of the admin, new names
   // typed here, the computer) and a passkey of 4 to 6 digits they choose and tell the players.
@@ -372,7 +381,7 @@ class App {
       const r = await fetch(`${apiBase()}/api/games/${encodeURIComponent(id)}/delete`, { method: "POST",
         headers: { "content-type": "application/json", ...(key ? { "x-admin-key": key } : {}) }, body: JSON.stringify({ token: deviceToken() }) });
       this.showToast(this.T(r.ok ? "room_deleted" : r.status === 403 ? "del_refused" : "rooms_error"));
-      if (r.ok) { keepPasskey(id, ""); if (this.pick.id === id) this.pick = { id: null, seats: [] }; }
+      if (r.ok) { keepPasskey(id, ""); keepSeats(id, []); if (this.pick.id === id) this.pick = { id: null, seats: [] }; }
     } catch { this.showToast(this.T("rooms_error")); }
     this.loadRooms();
   }
@@ -477,13 +486,13 @@ class App {
     if (act === "room_delete") { this.deleteRoom(val); return; }
     if (act === "room_open") {                       // tap a room: its free names open (again: it closes)
       this.delSure = null;
-      this.pick = this.pick.id === val ? { id: null, seats: [] } : { id: val, seats: [], passkey: passkeyOf(val) };
+      this.pick = this.pick.id === val ? { id: null, seats: [] } : { id: val, seats: this.keptSeats(val), passkey: passkeyOf(val) };
       this.render();
       return;
     }
     if (act === "who") {
       const [id, i] = [val.split(":")[0], +val.split(":")[1]];
-      if (this.pick.id !== id) this.pick = { id, seats: [], passkey: passkeyOf(id) };
+      if (this.pick.id !== id) this.pick = { id, seats: this.keptSeats(id), passkey: passkeyOf(id) };
       const k = this.pick.seats.indexOf(i);
       if (k >= 0) this.pick.seats.splice(k, 1); else this.pick.seats.push(i);
       this.render();
@@ -496,6 +505,7 @@ class App {
       if (!this.pick.seats.length) { this.showToast(this.T("start_need_name"), true); this.flagMissing(".room.open .room-names"); return; }
       if (!/^\d{4,6}$/.test(this.pick.passkey || "")) { this.showToast(this.T("passkey_need"), true); this.flagMissing("#pk", true); return; }
       keepPasskey(this.pick.id, this.pick.passkey);
+      keepSeats(this.pick.id, this.pick.seats);
       this.startOnline(this.pick.id, [...this.pick.seats].sort());
       return;
     }
@@ -1885,6 +1895,19 @@ function keepPasskey(id, key) {
     if (key) all[id] = key; else delete all[id];
     localStorage.setItem("supermensch-keys", JSON.stringify(all));
   } catch { /* private mode: typed again next time */ }
+}
+
+// the names this browser played last, per room (owner, 2026-12-26): picked once, kept
+function seatsOf(id) {
+  try { const v = (JSON.parse(localStorage.getItem("supermensch-seats") || "{}"))[id]; return Array.isArray(v) ? v.filter(Number.isInteger) : []; }
+  catch { return []; }
+}
+function keepSeats(id, seats) {
+  try {
+    const all = JSON.parse(localStorage.getItem("supermensch-seats") || "{}");
+    if (seats.length) all[id] = [...seats]; else delete all[id];
+    localStorage.setItem("supermensch-seats", JSON.stringify(all));
+  } catch { /* private mode: picked again next time */ }
 }
 
 // a random id for this browser, kept between visits (online seats come back to it)
