@@ -4,6 +4,18 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.10.0 (2026-12-26)
+
+* The guide speaks at the moment something happens (owner): what the player's own move brought (a
+  complete color, a general or marshal, a first wall ...) is explained as soon as that piece lands, not at
+  the player's next decision, and the bubble stays while the game goes on. The lessons on burnt dice and on a
+  demoted piece used to close at once; they stay now.
+* Complete color: from now on one die a turn unless one is a 6, and the hunter in return. General and
+  marshal: what the piece gained, how far back a hit sends it and what it costs. Both with a picture.
+* The dice from the start: four intro cards with pictures (out with a 6, two colors and two dice, why
+  sometimes only one die, the exception of the 6), also shown once to players who saw the older intro. A new
+  lesson «why only one die» when it happens, with the dice and colors of that moment, and a rule card.
+
 ## v3.9.2 (2026-12-25)
 
 * The guide's tunnel texts (lesson, choosing a tunnel, rule card, practice scene) say what each tunnel
