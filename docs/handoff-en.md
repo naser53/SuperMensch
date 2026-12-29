@@ -931,6 +931,8 @@ also ran on Cloudflare from the same code; the owner left Cloudflare then, and e
 * **Stats** (`GET /api/games/<ID>/stats`): per player over every finished game of the room and the one going
   on: points, tunnel used, times hit, hits made, generals, marshals, wins, and the rank in the room by
   points (`gameStats` replays a game's events and counts inside `Game._applyPlay`; `roomStats` adds them up).
+  Below them how often each dice number came up, per player and together (#180, v3.12.0; `dice` in the stats; a
+  finished game stored without it is counted from its events, `GameRoom.fillStats`).
 * **Data reset** (admin, Rooms tab; `POST /api/admin/reset {mode, confirm}`): `hide` marks every room,
   result and user hidden (kept in the files, shown nowhere; their pages are closed), `wipe` deletes them and
   the rooms' files (needs `confirm: "WIPE"` and a second press). Both make user1 .. user10 again and keep the

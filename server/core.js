@@ -285,7 +285,7 @@ export function withEngine(setup, engine) {
 export function gameStats(setup, events) {
   const t = new Table(setup, { autoDice: false }), g = t.game;
   const out = setup.players.map(p => ({ name: p.name, user: p.user, isAi: !!p.isAi, points: 0, place: null,
-    tunnel: false, hit: 0, hits: 0, generals: 0, marshals: 0 }));
+    tunnel: false, hit: 0, hits: 0, generals: 0, marshals: 0, dice: [0, 0, 0, 0, 0, 0] }));   // dice: how often 1 .. 6 came (#180)
   const apply = g._applyPlay.bind(g);
   g._applyPlay = play => {
     const p = g.turn, st = g.state;
@@ -305,7 +305,10 @@ export function gameStats(setup, events) {
     g.state.hunters.forEach((h, q) => up(q, hunt[q], h ? h[3] : null));
     g.state.pos.forEach((a, col) => a.forEach((r, i) => { if (r === TUN || g.state.tmark[col][i]) out[g.owner[col]].tunnel = true; }));
   };
-  for (const ev of events) t.apply(ev);
+  for (const ev of events) {
+    if (ev.dice && g.pending) for (const v of ev.dice) out[g.pending.player].dice[v - 1]++;   // every die thrown; a gift six is not a throw
+    t.apply(ev);
+  }
   g.state.scores.forEach((s, p) => { out[p].points = s; });
   if (g.over) g.places.forEach((p, k) => { out[p].place = k; });
   return out;
@@ -317,7 +320,8 @@ export function roomStats(games) {
   const by = new Map();
   for (const gs of games) for (const s of gs) {
     const k = s.isAi ? s.name : s.name.toLowerCase();
-    const o = by.get(k) || { name: s.name, isAi: s.isAi, games: 0, wins: 0, points: 0, tunnel: false, hit: 0, hits: 0, generals: 0, marshals: 0 };
+    const o = by.get(k) || { name: s.name, isAi: s.isAi, games: 0, wins: 0, points: 0, tunnel: false, hit: 0, hits: 0, generals: 0, marshals: 0, dice: [0, 0, 0, 0, 0, 0] };
+    if (s.dice) s.dice.forEach((n, i) => { o.dice[i] += n; });     // none: a game that ended before v3.12.0
     o.games++;
     if (s.place === 0) o.wins++;
     o.points += s.points;

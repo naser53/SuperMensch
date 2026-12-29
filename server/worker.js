@@ -121,8 +121,11 @@ async function api(req, env, url) {
     }
     // the room's stats (owner, 2026-12-25): every finished game and the one going on, per player
     if (parts[2] === "stats" && req.method === "GET") {
+      await room.fillStats();
       const games = await lobby.resultStats(parts[1]), now = await room.statsNow();
-      return json({ games: games.length + (now ? 1 : 0), players: roomStats(now ? [...games, now] : games) });
+      if (now) games.push(now);
+      // diceGames: the games whose dice are counted (#180)
+      return json({ games: games.length, diceGames: games.filter(g => g.every(s => s.dice)).length, level: (await lobby.setupOf(parts[1])).level, players: roomStats(games) });
     }
     if (parts[2] === "ws") return room.fetch(req);
     if (parts[2] === "voice" && body) return json(await room.voice(body));   // voice chat (server/voice.js)
@@ -476,6 +479,8 @@ export class Lobby extends StoredObject {
   // the admin went back in a finished game (debug): it is not finished any more
   dropResult(row) { this.sql.exec(`DELETE FROM results WHERE id = ?`, row | 0); }
 
+  setResultStats(row, stats) { this.sql.exec(`UPDATE results SET stats = ? WHERE id = ?`, JSON.stringify(stats), row | 0); }
+
   // the stats of a room's finished games, oldest first (each a gameStats list)
   resultStats(id) {
     return this.sql.exec(`SELECT stats FROM results WHERE game = ? AND hidden = 0 ORDER BY id`, id).toArray().map(r => JSON.parse(r.stats));
@@ -767,6 +772,17 @@ export class GameRoom extends StoredObject {
     return room.stats();
   }
 
+  // A finished game whose stats were stored before v3.12.0 has no dice counts (#180); its events are
+  // here until "play again", so they are counted now, once.
+  async fillStats() {
+    const row = this._meta("recorded");
+    if (row === null || this._meta("dicestats")) return;
+    let stats;
+    try { stats = this._load().stats(); } catch { return; }          // a game that no longer replays keeps what it has
+    await this.env.LOBBY.get(this.env.LOBBY.idFromName("lobby")).setResultStats(row, stats);
+    this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('dicestats', 'true')`);
+  }
+
   // the user who plays a seat (null for a computer or no such seat)
   seatUser(seat) {
     const room = this._load(), p = room && Number.isInteger(seat) ? room.setup.players[seat] : null;
@@ -908,12 +924,13 @@ export class GameRoom extends StoredObject {
     }
     const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName("lobby"));
     await this._report();                                        // the result is kept (once)
+    await this.fillStats();
     const setup = JSON.parse(JSON.stringify(room.setup));
     const rules = rulesFor(await lobby.rules(), setup.colors);    // the next game: the admin's rules of now
     if (rules) setup.rules = rules; else delete setup.rules;
     if (setup.mode === "two") setup.autoRetry = true;            // a new game: today's stuck help
     this.sql.exec(`DELETE FROM events`);
-    this.sql.exec(`DELETE FROM meta WHERE k = 'recorded'`);
+    this.sql.exec(`DELETE FROM meta WHERE k IN ('recorded', 'dicestats')`);
     this.sql.exec(`UPDATE meta SET v = ? WHERE k = 'setup'`, JSON.stringify(setup));
     this.room = new Room(setup, [], room.table.game.rng);
     this._save(0);
@@ -1055,7 +1072,7 @@ export class GameRoom extends StoredObject {
       this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('recorded', ?)`, JSON.stringify(n));
     } else if (!over && row !== null) {
       await lobby.dropResult(row);
-      this.sql.exec(`DELETE FROM meta WHERE k = 'recorded'`);
+      this.sql.exec(`DELETE FROM meta WHERE k IN ('recorded', 'dicestats')`);
     }
   }
 }

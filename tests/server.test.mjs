@@ -514,6 +514,13 @@ test("room stats: points, tunnel, hits made and taken, generals and marshals, ra
   assert.equal(st.reduce((n, s) => n + s.hits, 0), st.reduce((n, s) => n + s.hit, 0));
   assert.ok(st.reduce((n, s) => n + s.hits, 0) > 0);
   assert.deepEqual(room.stats(), st);
+  // every die thrown is counted once, for the player who threw it (#180)
+  const thrown = [0, 0, 0, 0, 0, 0];
+  for (const ev of room.events) for (const v of ev.dice || []) thrown[v - 1]++;
+  assert.deepEqual(thrown.map((_, i) => st.reduce((n, s) => n + s.dice[i], 0)), thrown);
+  assert.ok(st.every(s => s.dice.some(n => n > 0)));
+  const old = st.map(({ dice, ...s }) => s);                    // a game stored before the dice were counted
+  assert.deepEqual(roomStats([old, st]).find(s => s.name === "user1").dice, st.find(s => s.name === "user1").dice);
   // the room over two games: sums per name, ranked by points
   const two = roomStats([st, st.map(s => ({ ...s, points: s.name === "user2" ? 1e6 : s.points, place: s.name === "user2" ? 0 : 1 }))]);
   assert.equal(two[0].name, "user2");

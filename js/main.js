@@ -368,9 +368,26 @@ class App {
       `<td>${this.T(p.tunnel ? "yes" : "no")}</td><td>${N(p.hit)}</td><td>${N(p.hits)}</td><td>${N(p.generals)}</td><td>${N(p.marshals)}</td><td>${N(p.wins)}</td></tr>`).join("");
     el.innerHTML = `<div class="stats-card"><h3>${this.T("stats_title", { name: esc(r.name) })}</h3>` +
       (d.players.length ? `<div class="muted small">${this.T("stats_games", { n: N(d.games) })}</div><div class="stats-wrap"><table class="stats-table"><tr>${cols.map(c => `<th>${this.T(c)}</th>`).join("")}</tr>${rows}</table></div>`
-        : `<p class="muted">${this.T("stats_none")}</p>`) +
+        : `<p class="muted">${this.T("stats_none")}</p>`) + this.diceStatsHtml(d) +
       `<div class="acts"><button class="btn" data-act="stats_close">${this.T("close")}</button></div></div>`;
     el.hidden = false;
+  }
+
+  // how often each number came up, per player and for the whole room (owner, 2026-12-29, #180)
+  diceStatsHtml(d) {
+    if (!d.diceGames) return "";
+    const N = n => num(this.lang, n), sum = a => a.reduce((x, y) => x + y, 0);
+    const row = (name, dice, cls = "") => {
+      const all = sum(dice);
+      return `<tr class="${cls}"><td>${name}</td>${dice.map(n => `<td>${N(n)}<div class="muted small">${all ? N(Math.round(100 * n / all)) + (this.lang === "fa" ? "٪" : "%") : ""}</div></td>`).join("")}<td>${N(all)}</td></tr>`;
+    };
+    const total = [0, 1, 2, 3, 4, 5].map(i => sum(d.players.map(p => p.dice[i])));
+    const notes = [];
+    if (d.level && d.level !== "beginner") notes.push(`${this.T("dice_level")}: ${this.T("level_" + d.level)}`);
+    if (d.diceGames < d.games) notes.push(this.T("stats_dice_games", { k: N(d.diceGames), n: N(d.games) }));
+    return `<h4>${this.T("stats_dice")}</h4><div class="stats-wrap"><table class="stats-table dice-table"><tr><th>${this.T("st_name")}</th>${[1, 2, 3, 4, 5, 6].map(v => `<th>${N(v)}</th>`).join("")}<th>${this.T("st_total")}</th></tr>` +
+      d.players.map(p => row(p.isAi ? "🤖 " + this.T("computer") : this.S(p.name), p.dice)).join("") + row(this.T("st_all"), total, "all") + "</table></div>" +
+      notes.map(x => `<div class="muted small">${x}</div>`).join("");
   }
 
   async deleteRoom(id) {

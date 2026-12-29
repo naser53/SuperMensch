@@ -4,6 +4,12 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.12.0 (2026-12-29)
+
+* Room stats: **how often each dice number came up** (owner, #180), 1 to 6 with percent, per player and for
+  everyone together. Every die thrown counts; a gift six is not a throw. A room's last finished game is
+  counted too, from its stored throws; those of games before a "play again" are gone, and the table says so.
+
 ## v3.11.2 (2026-12-26)
 
 * The first page **remembers your name per room** (owner): after one Start, opening the room again picks the
