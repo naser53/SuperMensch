@@ -231,7 +231,10 @@ test("rooms by anyone: typed passkey, temporary players, delete by the maker, st
     assert.equal(msgs.find(m => m.t === "again").id, mk.id);           // the same room
     const fresh = await (await fetch(`${s.base}/api/games/${mk.id}`)).json();
     assert.equal(fresh.view.over, false);
-    assert.equal((await (await fetch(`${s.base}/api/games/${mk.id}/stats`)).json()).games, 1);   // the finished game stays
+    // the stats start from zero with the new game (owner, 2026-12-29); the history keeps the finished one
+    const st0 = await (await fetch(`${s.base}/api/games/${mk.id}/stats`)).json();
+    assert.equal(st0.games, 0);
+    assert.equal(st0.players.length, 0);
     assert.equal((await (await fetch(`${s.base}/api/history`)).json()).length, 1);
     c.ws.close();
     // only the admin and the room's maker delete it
