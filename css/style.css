@@ -570,6 +570,13 @@ label.check.on { color: var(--accent); }
 #stats .stats-table { border-collapse: collapse; width: 100%; font-size: 14px; }
 #stats .stats-table th, #stats .stats-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
 #stats .stats-table th:nth-child(2), #stats .stats-table td:nth-child(2) { text-align: start; }
+#stats h4 { margin: 14px 0 0; }
+#stats .dice-table th:nth-child(1), #stats .dice-table td:nth-child(1) { text-align: start; }
+#stats .dice-table th:nth-child(2), #stats .dice-table td:nth-child(2) { text-align: center; }
+#stats .dice-table th, #stats .dice-table td { padding: 5px 4px; }
+#stats .dice-table td:nth-child(1) { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+#stats .dice-table .small { font-weight: 400; }
+#stats .dice-table .all td { font-weight: 700; }
 #stats .acts { display: flex; justify-content: flex-end; }
 .top-tools { display: flex; gap: 6px; align-items: center; }
 .tu-first-help b { font-size: 18px; line-height: 1; }

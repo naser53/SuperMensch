@@ -221,6 +221,9 @@ test("rooms by anyone: typed passkey, temporary players, delete by the maker, st
     assert.equal(st.games, 1);
     assert.deepEqual(st.players.map(p => p.name).sort(), ["Engine", "Sara", "user1"]);
     assert.equal(st.players[0].rank, 1);
+    assert.equal(st.diceGames, 1);
+    const evs = (await (await fetch(`${s.base}/api/games/${mk.id}`)).json()).events, count = v => evs.flatMap(e => e.dice || []).filter(x => x === v).length;
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map(v => st.players.reduce((n, p) => n + p.dice[v - 1], 0)), [1, 2, 3, 4, 5, 6].map(count));
     list = await (await fetch(`${s.base}/api/games`)).json();
     assert.equal(list[0].over, true);                                   // a finished room stays on the list
     c.ws.send(JSON.stringify({ t: "again" }));
@@ -271,4 +274,39 @@ test("rooms by anyone: typed passkey, temporary players, delete by the maker, st
     assert.equal(dump2.lobby.results.length, 0);
     assert.equal(dump2.lobby.users.length, 11);                       // Sara, the room's temporary player, is gone
   } finally { await s.stop(); }
+});
+
+test("dice counts: a finished game stored before v3.12.0 gets them from its stored throws (#180)", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sm-"));
+  let s = await start(dir), id;
+  const stats = async () => (await fetch(`${s.base}/api/games/${id}/stats`)).json();
+  let full;
+  try {
+    const post = async (p, b) => (await fetch(`${s.base}/api/${p}`, { method: "POST", headers: H, body: JSON.stringify(b) })).json();
+    id = (await post("games", { name: "D", setup: { mode: "one", colors: 4, seats: [{ user: 1, colors: [0] }, { ai: true, colors: [1] }] } })).id;
+    const pk = (await post("admin/games", {})).find(g => g.id === id).passkey;
+    const c = await open(s.port, id, pk, "ta", [0]);
+    for (let k = 0; k < 2000; k++) {
+      const g = await (await fetch(`${s.base}/api/games/${id}`)).json();
+      if (g.view.over) break;
+      c.ws.send(JSON.stringify({ t: "move", seq: g.events.length, ev: { pick: k % g.view.pending.options.length } }));
+      for (let w = 0; w < 200 && !c.got.some(m => m.t === "events" && m.from === g.events.length); w++) await new Promise(ok => setTimeout(ok, 5));
+    }
+    full = await stats();
+    assert.equal(full.diceGames, 1);
+    c.ws.close();
+  } finally { await s.stop(); }
+  // as v3.11 left it: the stats without the dice
+  const find = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? find(path.join(d, e.name)) : e.name.endsWith(".sqlite") ? [path.join(d, e.name)] : []);
+  for (const file of find(dir)) {
+    const db = new DatabaseSync(file);
+    const has = t => db.prepare("SELECT name FROM sqlite_master WHERE name = ?").get(t);
+    if (has("results")) for (const r of db.prepare("SELECT id, stats FROM results").all())
+      db.prepare("UPDATE results SET stats = ? WHERE id = ?").run(JSON.stringify(JSON.parse(r.stats).map(({ dice, ...x }) => x)), r.id);
+    if (has("meta")) db.exec("DELETE FROM meta WHERE k = 'dicestats'");
+    db.close();
+  }
+  s = await start(dir);
+  try { assert.deepEqual(await stats(), full); } finally { await s.stop(); }
 });
