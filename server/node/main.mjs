@@ -23,6 +23,7 @@ const DATA = path.resolve(process.env.DATA_DIR || path.join(root, "data"));
 
 const env = process.env.ADMIN_KEY ? { ADMIN_KEY: process.env.ADMIN_KEY } : {};
 // voice: the server's own relay; TURN (coturn on this server) when install.sh set it up
+env.AWAY_MS = process.env.AWAY_MS;       // how long a broken connection may last before the others are asked (server/presence.js; tests)
 env.SFU = localSfu({ ports: process.env.VOICE_PORTS, ip: process.env.VOICE_IP, turnSecret: process.env.TURN_SECRET, turnHost: process.env.TURN_HOST, turnPort: process.env.TURN_PORT });
 env.LOBBY = new Namespace(Lobby, path.join(DATA, "lobby"), env);
 env.ROOM = new Namespace(GameRoom, path.join(DATA, "rooms"), env);

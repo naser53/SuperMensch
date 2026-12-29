@@ -203,7 +203,7 @@ export class Tutor {
     if (q < 0) q = this.queue.findIndex(ready);
     if (q >= 0) { this.show(this.queue.splice(q, 1)[0]); return; }
     const dec = g.pending;
-    if (!dec || dec.kind === "dice" || !this.mine(dec.player) || app.busy()) return;
+    if (!dec || dec.kind === "dice" || !this.mine(dec.player) || app.busy() || app.paused()) return;
     const sig = [dec, app.tunnelOpen, this.hunterPick(), JSON.stringify(this.store.seen).length].join("|");
     if (this.cache && this.cache.sig === sig) return;
     this.cache = { sig };

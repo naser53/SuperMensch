@@ -596,3 +596,14 @@ label.check.on { color: var(--accent); }
 .tu-prend p { margin: 0 0 8px; font-weight: 700; text-align: center; }
 .practice .rb-players, .practice .rb-status { display: none; }
 .practice .toast, .practice .flash, .practice #drop { top: calc(var(--pr-bar, 90px) + 14px); }   /* under the task bar */
+
+/* ---- who is in the room (#177, #178) ---- */
+.pres { font-size: 13px; font-weight: 600; color: #a86a00; white-space: nowrap; }
+.pres.all { color: #2f8a4b; }
+.rb-players .chip { position: relative; }
+.pdot { position: absolute; top: -3px; inset-inline-start: 6px; width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; background: #3fbf6a; border: 1.5px solid #fff; }   /* on the edge: the chip keeps its width */
+.pdot.away { background: #fff; border: 2px solid #c98a1a; }
+.rb-players .chip.away { opacity: .65; border-style: dashed; }
+.pres-card { position: absolute; top: 92px; left: 50%; transform: translateX(-50%); z-index: 12; width: min(360px, calc(100% - 24px)); box-sizing: border-box;
+  padding: 14px 16px; border-radius: 16px; background: var(--bg); box-shadow: 0 6px 26px rgba(0,0,0,.3); text-align: center; line-height: 1.6; pointer-events: auto; }
+.pres-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }

@@ -933,6 +933,16 @@ also ran on Cloudflare from the same code; the owner left Cloudflare then, and e
   points (`gameStats` replays a game's events and counts inside `Game._applyPlay`; `roomStats` adds them up).
   Below them how often each dice number came up, per player and together (#180, v3.12.0; `dice` in the stats; a
   finished game stored without it is counted from its events, `GameRoom.fillStats`).
+* **Who is in the room** (v3.13.0, #177, #178; `server/presence.js`, `GameRoom._presence`): a new game (also "play
+  again" and an edit that restarts) is held (meta `waiting`, `Room.held`): nothing is thrown until every person's
+  seat is held by a device; games begun before v3.13.0 have no `waiting` and just go on. When a player presses
+  Exit, or is disconnected for `AWAY_MS` (60 s; env `AWAY_MS` for tests), every device with a seat is asked;
+  the game pauses meanwhile. **All must say yes** (owner): then the seat goes into meta `subs` and the room's
+  computer level plays it until its player is back (the setup and the stats keep the person). One no: the game
+  waits (`hold`), and "go on without" asks everyone again. The open question and `hold` live in memory only;
+  after a restart the minute starts again. Messages: `presence`, `vote`, `goon` (comment above `GameRoom`).
+* **Room type** (v3.13.0, #179): `setup.type` = `"tournament"`, or absent for friendly (`withType`, `POST
+  /api/admin/roomtype {id, type}`; admin only). **Its rules are not written yet**; it changes nothing so far.
 * **Data reset** (admin, Rooms tab; `POST /api/admin/reset {mode, confirm}`): `hide` marks every room,
   result and user hidden (kept in the files, shown nowhere; their pages are closed), `wipe` deletes them and
   the rooms' files (needs `confirm: "WIPE"` and a second press). Both make user1 .. user10 again and keep the

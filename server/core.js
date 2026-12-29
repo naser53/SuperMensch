@@ -179,6 +179,7 @@ export function editSetup(old, seats, users) {
     seats: (seats || []).map((s, i) => ({ ...(s.ai ? { ai: true } : { user: s.user }), colors: seatColors(old.mode, old.colors, i) })) }, users);
   if (old.rules) setup.rules = old.rules;          // the room keeps the rules it was made with
   if (old.dice) setup.dice = old.dice;             // where its dice come from
+  if (old.type) setup.type = old.type;             // friendly or tournament
   if (old.byUser) setup.byUser = true;             // and who made it (no voice chat in a player's room)
   const keep = setup.players.length === old.players.length;
   if (keep && !old.autoRetry) delete setup.autoRetry;   // its moves were made without it
@@ -440,21 +441,56 @@ export function diceTurns(setup, events) {
   return out;
 }
 
+// The room's type (owner, 2026-12-29, #179), picked by the admin: "friendly" (default, not stored) or
+// "tournament", whose own rules the owner writes later; until then it plays like a friendly room.
+export const ROOM_TYPES = ["friendly", "tournament"];
+export function withType(setup, type) {
+  if (!ROOM_TYPES.includes(type)) throw new Error("bad room type");
+  const { type: _, ...rest } = setup;
+  return type === "friendly" ? rest : { ...rest, type };
+}
+
 export class Room {
-  constructor(setup, events = [], rng = diceRng(setup)) {
+  // held: the game has not begun, nothing is thrown or moved until start() (not everyone is in, #177);
+  // subs: people's seats the computer plays for now (their player left, #178)
+  constructor(setup, events = [], rng = diceRng(setup), { held = false, subs = [] } = {}) {
     this.setup = setup;
+    this.held = held;
+    this.subs = subs;
     this.table = Table.replay(setup, events);
     this.table.game.rng = rng;
-    this.table.autoDice = true;
-    this.table._settle();
     this.ais = {};
     this._engines();
+    this._go();
+  }
+
+  _go() {
+    if (this.held) return;
+    this.table.autoDice = true;
+    this.table._settle();
     this._advance();
   }
 
-  _engines() {
+  // everyone is in: the first throw. Returns { from, events, frames } like move()
+  start() { return this._run(() => { this.held = false; this._go(); }); }
+
+  // the computer plays these seats of people (and moves at once when it is their turn)
+  setSubs(subs) { return this._run(() => { this.subs = subs; this._engines(true); if (!this.held) this._advance(); }); }
+
+  _run(fn) {
+    const from = this.events.length, frames = this._record(fn);
+    return { from, events: this.events.slice(from), frames };
+  }
+
+  // the same room with other events or another setup
+  _again(setup, events) { return new Room(setup, events, this.table.game.rng, { held: this.held, subs: this.subs }); }
+
+  _auto(p) { return !!this.setup.players[p].isAi || this.subs.includes(p); }
+
+  _engines(keep = false) {
+    const old = keep ? this.ais : {};
     this.ais = {};
-    this.setup.players.forEach((p, i) => { if (p.isAi) this.ais[i] = engineFor(this.setup.engine); });
+    this.setup.players.forEach((p, i) => { if (this._auto(i)) this.ais[i] = old[i] || engineFor(this.setup.engine); });
   }
 
   // the admin changes the computer's level: the moves made stay, the next ones use the new level
@@ -481,7 +517,7 @@ export class Room {
   recolor(seat, colors) {
     const keep = colorsKeep(this.setup, this.events);
     if (keep < 0) throw new Error("the game has started");
-    return new Room(pickColors(this.setup, seat, colors), this.events.slice(0, keep), this.table.game.rng);
+    return this._again(pickColors(this.setup, seat, colors), this.events.slice(0, keep));
   }
 
   // A device's move. `seq` is the number of events the device has seen; `seats` the seats it
@@ -490,7 +526,8 @@ export class Room {
     const g = this.table.game, from = this.events.length;
     if (seq !== from) throw new Error("stale");
     if (!g.pending || g.over) throw new Error("no decision");
-    if (!seats.includes(g.pending.player) || this.setup.players[g.pending.player].isAi) throw new Error("not your turn");
+    if (this.held) throw new Error("paused");
+    if (!seats.includes(g.pending.player) || this._auto(g.pending.player)) throw new Error("not your turn");
     if (!ev || !Number.isInteger(ev.pick)) throw new Error("dice come from the server");
     if (!g.pending.options[ev.pick]) throw new Error("no such option");
     const frames = this._record(() => { this.table.apply({ pick: ev.pick }); this._advance(); });
@@ -541,7 +578,7 @@ export class Room {
     const from = this.events.length;
     const points = [], place = parsePlace(text, this.table.game, points);
     this.table.apply({ place, ...(points.length ? { points } : {}) });
-    this._advance();
+    if (!this.held) this._advance();
     return { from, events: this.events.slice(from) };
   }
 
@@ -551,7 +588,7 @@ export class Room {
   // and the turn's throw again (the same dice, or the given ones)
   debug(text) {
     const cmd = parseDebug(text);
-    if (cmd.reset) return { turn: null, room: new Room(this.setup, [], this.table.game.rng) };
+    if (cmd.reset) return { turn: null, room: this._again(this.setup, []) };
     const turns = diceTurns(this.setup, this.events);
     if (!turns.length) throw new Error("no dice thrown yet");
     const k = cmd.dice ? turns.length - 1 : cmd.go < 0 ? turns.length - 1 + cmd.go : cmd.go;
@@ -568,14 +605,14 @@ export class Room {
       }
       events = t.events;
     }
-    return { turn: k, room: new Room(this.setup, events, this.table.game.rng) };
+    return { turn: k, room: this._again(this.setup, events) };
   }
 
   // replay (debug) mode's Continue (owner, 2026-11-05): the game goes on from the first n events;
   // the events after them are dropped and the next throw is a new one
   rewind(n) {
     if (!Number.isInteger(n) || n < 0 || n > this.events.length) throw new Error("no such position");
-    return new Room(this.setup, this.events.slice(0, n), this.table.game.rng);
+    return this._again(this.setup, this.events.slice(0, n));
   }
 
   // the dice turns as text, one per line: "#3 Naser 6 2 / 5 5" (a second try after the slash)
@@ -587,7 +624,7 @@ export class Room {
   // the computer players move at once; the devices show their moves one by one
   _advance() {
     const g = this.table.game;
-    for (let k = 0; k < 5000 && g.pending && !g.over && this.setup.players[g.pending.player].isAi; k++)
+    for (let k = 0; k < 5000 && g.pending && !g.over && g.pending.kind !== "dice" && this._auto(g.pending.player); k++)
       this.table.choose(this.ais[g.pending.player].choose(g));
   }
 
