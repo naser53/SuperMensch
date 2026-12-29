@@ -11,10 +11,10 @@ import { WebSocket } from "ws";
 const KEY = "test-key";
 const H = { "content-type": "application/json", "x-admin-key": KEY };
 
-async function start(dataDir) {
+async function start(dataDir, env = {}) {
   const port = 20000 + Math.floor(Math.random() * 20000);
   const p = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "server/node/main.mjs"],
-    { env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, ADMIN_KEY: KEY }, stdio: ["ignore", "pipe", "pipe"] });
+    { env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, ADMIN_KEY: KEY, ...env }, stdio: ["ignore", "pipe", "pipe"] });
   let log = "";
   p.stdout.on("data", d => (log += d)); p.stderr.on("data", d => (log += d));
   for (let i = 0; i < 100 && !log.includes("on port"); i++) await new Promise(r => setTimeout(r, 50));
@@ -309,4 +309,65 @@ test("dice counts: a finished game stored before v3.12.0 gets them from its stor
   }
   s = await start(dir);
   try { assert.deepEqual(await stats(), full); } finally { await s.stop(); }
+});
+
+test("who is in the room: no throw before everyone is in, the vote after somebody left, the computer in their place", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sm-"));
+  let s = await start(dir, { AWAY_MS: "400" });
+  const post = async (p, b) => { const r = await fetch(`${s.base}/api/${p}`, { method: "POST", headers: H, body: JSON.stringify(b) }); assert.ok(r.ok, p); return r.json(); };
+  const until = async (what, fn) => { for (let i = 0; i < 100; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 30)); } throw new Error("waited for: " + what); };
+  const pres = d => d.got.filter(m => m.t === "presence").at(-1);
+  const count = d => d.got.reduce((n, m) => (m.t === "events" ? m.from + m.events.length : m.t === "state" ? m.events.length : n), 0);
+  const send = (d, m) => d.ws.send(JSON.stringify(m));
+  try {
+    const mk = await post("games", { name: "P", setup: { mode: "one", colors: 4, level: "difficult", type: "tournament",
+      seats: [{ ai: true, colors: [0] }, { user: 1, colors: [1] }, { user: 2, colors: [2] }, { user: 3, colors: [3] }] } });
+    let row = (await post("admin/games", {})).find(g => g.id === mk.id);
+    const pk = row.passkey, room = async () => (await (await fetch(s.base + "/api/games")).json()).find(g => g.id === mk.id);
+    assert.equal(row.setup.type, "tournament");
+    assert.equal((await post("admin/roomtype", { id: mk.id, type: "friendly" })).find(g => g.id === mk.id).setup.type, undefined);
+
+    // the computer is first, and still nothing is thrown until the three people are in
+    const a = await open(s.port, mk.id, pk, "ta", [1]), b = await open(s.port, mk.id, pk, "tb", [2]);
+    await until("b in", () => pres(a) && pres(a).seats[2] === "here");
+    assert.deepEqual([pres(a).waiting, pres(a).seats, count(a)], [true, ["ai", "here", "here", "away"], 0]);
+    assert.deepEqual((await room()).present, [2, 3]);
+    send(a, { t: "move", seq: 0, ev: { pick: 0 } });
+    await until("refused", () => a.got.some(m => m.t === "refused" && m.reason === "paused"));
+    let c = await open(s.port, mk.id, pk, "tc", [3]);
+    await until("start", () => !pres(a).waiting && count(a) > 0 && count(c) === count(a));
+
+    // Exit: asked at once; one yes is not enough, a no waits; asked again, all yes: the computer plays
+    send(c, { t: "leave" });
+    await until("asked", () => pres(a).ask && pres(b).ask);
+    assert.deepEqual(pres(a).ask, { seats: [3], yes: 0, of: 2, mine: false });
+    send(a, { t: "vote", yes: true, seats: [3] });
+    await until("one yes", () => pres(b).ask.yes === 1);
+    assert.equal(pres(a).ask.mine, true);
+    send(b, { t: "vote", yes: false, seats: [3] });
+    await until("hold", () => String(pres(a).hold) === "3" && !pres(a).ask);
+    send(b, { t: "goon" });
+    await until("asked again", () => pres(a).ask && pres(a).ask.yes === 1);
+    send(a, { t: "vote", yes: true, seats: [3] });
+    await until("computer", () => pres(a).seats[3] === "computer" && !pres(a).ask && !pres(a).hold.length);
+
+    // the server starts again: the game goes on, the computer still sits there until the player is back
+    for (const d of [a, b, c]) d.ws.terminate();
+    await s.stop();
+    s = await start(dir, { AWAY_MS: "400" });
+    const a2 = await open(s.port, mk.id, pk, "ta", [1]), b2 = await open(s.port, mk.id, pk, "tb", [2]);
+    await until("computer kept", () => pres(b2) && pres(b2).seats[3] === "computer");
+    assert.deepEqual([pres(b2).waiting, pres(b2).ask, pres(b2).hold], [false, null, []]);
+    c = await open(s.port, mk.id, pk, "tc", [3]);
+    await until("back", () => pres(a2).seats[3] === "here");
+
+    // a broken connection: nobody is asked at first, only after the wait; back in time, no question
+    c.ws.terminate();
+    await until("away", () => pres(a2).seats[3] === "away");
+    assert.equal(pres(a2).ask, null);
+    await until("asked after the wait", () => pres(a2).ask);
+    c = await open(s.port, mk.id, pk, "tc", [3]);
+    await until("no question any more", () => pres(a2).seats[3] === "here" && !pres(a2).ask);
+    for (const d of [a2, b2, c]) d.ws.close();
+  } finally { await s.stop(); }
 });

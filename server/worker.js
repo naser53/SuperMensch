@@ -8,7 +8,8 @@
 
 import { StoredObject } from "./stored.js";
 import { Config } from "../js/config.js";
-import { PasskeyGate, ROOMS_PER_CREATOR, Room, USERS, checkSetup, claimSeats, cleanName, cleanPasskey, cleanRules, isGameId, newGameId, newPasskey, roomStats, rulesFor } from "./core.js";
+import { Presence } from "./presence.js";
+import { PasskeyGate, ROOMS_PER_CREATOR, Room, USERS, checkSetup, claimSeats, cleanName, cleanPasskey, cleanRules, isGameId, newGameId, newPasskey, roomStats, rulesFor, withType } from "./core.js";
 import { adminApi } from "./admin.js";
 import { practice } from "./practice.js";
 import { cleanId, iceFor, relayReady, sfu, voiceCan, voiceMode, voiceReady, VOICE_MODES } from "./voice.js";
@@ -83,6 +84,7 @@ async function api(req, env, url) {
       await Promise.all(gs.map(async g => {
         const room = env.ROOM.get(env.ROOM.idFromName(g.id));
         g.held = (await room.heldBy(token)).map(Number);
+        g.present = await room.presentCount();       // [people in the room, people who play], #177
         g.colorsOpen = await room.colorsOpen();      // the seats may still pick their colors
       }));
       return json(gs);
@@ -97,7 +99,8 @@ async function api(req, env, url) {
       if (given === null && (!adminOk || (body.passkey !== undefined && body.passkey !== null && body.passkey !== ""))) return fail("passkey: 4 to 6 digits");
       const token = typeof body.token === "string" ? body.token.slice(0, 64) : "";
       if (!adminOk && !token) return fail("no device token");
-      const setup = checkSetup(body.setup, await lobby.users());
+      let setup = checkSetup(body.setup, await lobby.users());
+      if (adminOk && body.setup.type) setup = withType(setup, body.setup.type);
       if (!adminOk) setup.byUser = true;            // no voice chat in a player's room (owner, 2026-12-25)
       const rules = rulesFor(await lobby.rules(), setup.colors);    // the admin's game rules, kept with the room
       if (rules) setup.rules = rules;
@@ -535,6 +538,8 @@ export class Lobby extends StoredObject {
 //   device -> room  { t: "hello", device, token, seats: [0, 2] }   which seats this device plays
 //                   { t: "leave" }                           Exit: free this device's seats
 //                   { t: "move", seq, ev: { pick } }         seq = events the device has seen
+//                   { t: "vote", yes, seats }                the answer to "ask" (presence)
+//                   { t: "goon" }                            ask again: go on without those in "hold"
 //                   { t: "again" }                           the game is over: play again (new room)
 //                   { t: "debug", on }                       replay (debug) mode on / off on this device
 //                   { t: "rewind", at }                      replay mode's Continue: the game goes on
@@ -549,7 +554,13 @@ export class Lobby extends StoredObject {
 //                   or "p2p"; voices as below)
 //                   { t: "events", from, events, fp, view }  sent to every device
 //                   { t: "seats", seats }                    who holds which seat
-//                   { t: "refused", reason, seq }
+//                   { t: "refused", reason, seq }            ("paused": the game waits for somebody)
+//                   { t: "presence", waiting, seats, ask, hold }   who is here (server/presence.js): seats =
+//                                                            "ai" | "here" | "away" | "computer" per player;
+//                                                            waiting: the game has not begun, not everyone is in;
+//                                                            ask: { seats, yes, of, mine } they left: go on?
+//                                                            (yes of of devices said yes, mine: this one did);
+//                                                            hold: seats the game waits for, after a no
 //                   { t: "again", id }                       the next game of this room: go there
 //                   { t: "debug", by: [name] }               who else is in replay mode; while anyone
 //                                                            is, every move is refused ("debug")
@@ -564,6 +575,7 @@ export class GameRoom extends StoredObject {
     this.sql = ctx.storage.sql;
     this._tables();
     this.room = null;
+    this.presence = new Presence(+env.AWAY_MS || undefined);
   }
 
   _tables() {
@@ -580,9 +592,11 @@ export class GameRoom extends StoredObject {
     if (!keep) this.sql.exec(`DELETE FROM events`);
     if (!keep) this.sql.exec(`DELETE FROM meta WHERE k = 'recorded'`);   // a finished game stays in the results
     this.sql.exec(`UPDATE meta SET v = ? WHERE k = 'setup'`, JSON.stringify(setup));
-    this.room = new Room(setup, events);
+    this._setMeta("subs", []);
+    if (!keep) this._setMeta("waiting", true);
+    this.room = new Room(setup, events, undefined, { held: !!this._meta("waiting") });
     this._save(keep ? events.length : 0);
-    for (const ws of this.ctx.getWebSockets()) { try { ws.close(4001, "players changed"); } catch { /* closed */ } }
+    for (const ws of this.ctx.getWebSockets()) { ws.serializeAttachment({ device: "?", seats: [] }); try { ws.close(4001, "players changed"); } catch { /* closed */ } }
     await this._report();
   }
 
@@ -668,6 +682,14 @@ export class GameRoom extends StoredObject {
     return setup;
   }
 
+  // the admin changes the room's type (ROOM_TYPES)
+  setType(type) {
+    const room = this._load();
+    if (!room) throw new Error("no such game");
+    room.setup = withType(room.setup, type);
+    this._setMeta("setup", room.setup);
+  }
+
   setName(name) {
     this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('name', ?)`, JSON.stringify(name));
     this._all({ t: "recolor" });
@@ -681,6 +703,7 @@ export class GameRoom extends StoredObject {
   // the admin deletes the game: close the devices' connections and forget everything
   async remove() {
     for (const ws of this.ctx.getWebSockets()) { try { ws.close(4000, "game deleted"); } catch { /* closed */ } }
+    clearTimeout(this._wake);
     await this.ctx.storage.deleteAll();
     this.room = null;
     this._tables();
@@ -691,12 +714,14 @@ export class GameRoom extends StoredObject {
     return r.length ? JSON.parse(r[0].v) : null;
   }
 
+  _setMeta(k, v) { this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)`, k, JSON.stringify(v)); }
+
   _load() {
     if (this.room) return this.room;
     const setup = this._meta("setup");
     if (!setup) return null;
     const events = this.sql.exec(`SELECT ev FROM events ORDER BY seq`).toArray().map(r => JSON.parse(r.ev));
-    this.room = new Room(setup, events);
+    this.room = new Room(setup, events, undefined, { held: !!this._meta("waiting"), subs: this._meta("subs") || [] });
     this._save(events.length);        // a throw made while loading (should not happen, but keep the list whole)
     return this.room;
   }
@@ -711,7 +736,8 @@ export class GameRoom extends StoredObject {
     if (this._meta("setup")) throw new Error("game exists");
     this.sql.exec(`INSERT INTO meta (k, v) VALUES ('id', ?), ('name', ?), ('setup', ?)`,
       JSON.stringify(id), JSON.stringify(name), JSON.stringify(setup));
-    this.room = new Room(setup, []);
+    this._setMeta("waiting", true);              // nothing is thrown until everyone is in (#177)
+    this.room = new Room(setup, [], undefined, { held: true });
     this._save(0);
     await this._report();
   }
@@ -818,6 +844,62 @@ export class GameRoom extends StoredObject {
     return out;
   }
 
+  // ------------------------------------------------------------ who is here (server/presence.js)
+  _people() { return this._load().setup.players.map((p, i) => (p.isAi ? -1 : i)).filter(i => i >= 0); }
+
+  // for the room list: [people in the room now, people who play in it]
+  presentCount() {
+    if (!this._load()) return [0, 0];
+    const held = this._seats(), people = this._people();
+    return [people.filter(s => held[s] !== undefined).length, people.length];
+  }
+
+  // Somebody came, left, answered or a wait is over: a player who is back plays again, the game
+  // begins when everyone is in, or the computer takes over; then every device hears how it stands.
+  async _presence() {
+    clearTimeout(this._wake);
+    const room = this._load();
+    if (!room) return;
+    const held = this._seats(), people = this._people(), here = s => held[s] !== undefined;
+    const devices = this.ctx.getWebSockets().filter(w => ((w.deserializeAttachment() || {}).seats || []).length);
+    const subs = room.subs.filter(s => !here(s));
+    let grew = subs.length !== room.subs.length && this._played(this._subs(subs));
+    const absent = people.filter(s => !here(s) && !subs.includes(s));
+    if (room.held && devices.length && !absent.length) {
+      this._setMeta("waiting", false);
+      grew = this._played(room.start()) || grew;
+    }
+    const { take, wake } = this.presence.update({ absent, voters: devices, live: !room.held && !room.table.game.over });
+    if (take.length) grew = this._played(this._subs([...room.subs, ...take])) || grew;
+    if (wake !== null) {
+      this._wake = setTimeout(() => this._presence().catch(e => console.error(e)), wake + 5);
+      if (this._wake.unref) this._wake.unref();
+    }
+    this._presenceAll();
+    if (grew) await this._report();
+  }
+
+  _subs(subs) {
+    this._setMeta("subs", subs);
+    return this.room.setSubs(subs);
+  }
+
+  // events the server made itself (Room._run): keep them and show them; false when there are none
+  _played(r) {
+    if (!r.events.length) return false;
+    this._save(r.from);
+    this._all({ t: "events", from: r.from, events: r.events, frames: r.frames, fp: this.room.fingerprint(), view: this.room.view() });
+    return true;
+  }
+
+  _presenceAll() {
+    const room = this._load(), held = this._seats(), { ask, hold } = this.presence;
+    const seats = room.setup.players.map((p, i) => (p.isAi ? "ai" : held[i] !== undefined ? "here" : room.subs.includes(i) ? "computer" : "away"));
+    const all = this.ctx.getWebSockets(), of = all.filter(w => ((w.deserializeAttachment() || {}).seats || []).length).length;
+    for (const ws of all)
+      this._send(ws, { t: "presence", waiting: room.held, seats, ask: ask && { seats: ask.seats, yes: ask.yes.size, of, mine: ask.yes.has(ws) }, hold });
+  }
+
   _send(ws, msg) { try { ws.send(JSON.stringify(msg)); } catch { /* closed */ } }
   _all(msg) { for (const ws of this.ctx.getWebSockets()) this._send(ws, msg); }
 
@@ -847,13 +929,16 @@ export class GameRoom extends StoredObject {
         voice: { on: vi.on, can: voiceCan(room.setup.players, seats, vi.users, vi.on), mode: vi.mode }, voices: this._voices() });
       this._all({ t: "seats", seats: this._seats() });
       this._debugAll();
+      await this._presence();
       return;
     }
     if (msg.t === "leave") {
       await this._voiceStop(ws);
+      this.presence.exit((ws.deserializeAttachment() || {}).seats || []);
       ws.serializeAttachment({ device: "?", seats: [] });
       this._all({ t: "seats", seats: this._seats() });
       this._debugAll();
+      await this._presence();
       try { ws.close(1000, "left"); } catch { /* closed */ }
       return;
     }
@@ -898,11 +983,19 @@ export class GameRoom extends StoredObject {
       if (peer) this._send(peer, { t: "rtc", from, to, desc: { type: d.type, sdp: d.sdp } });
       return;
     }
+    if (msg.t === "vote" || msg.t === "goon") {
+      if (!((ws.deserializeAttachment() || {}).seats || []).length) return;       // only who plays here
+      if (msg.t === "vote") this.presence.vote(ws, !!msg.yes, Array.isArray(msg.seats) ? msg.seats : []);
+      else this.presence.goOn(ws);
+      await this._presence();
+      return;
+    }
     if (msg.t === "again") { await this.again(ws); return; }
     if (msg.t === "move") {
       const a = ws.deserializeAttachment() || {};
       let r;
       if (this._debugBy(null).length) { this._send(ws, { t: "refused", reason: "debug", seq: room.events.length }); return; }
+      if (this.presence.paused) { this._send(ws, { t: "refused", reason: "paused", seq: room.events.length }); return; }
       try { r = room.move(msg.seq, msg.ev, a.seats || []); }
       catch (e) { this._send(ws, { t: "refused", reason: String(e.message || e), seq: room.events.length }); return; }
       this._save(r.from);
@@ -932,7 +1025,8 @@ export class GameRoom extends StoredObject {
     this.sql.exec(`DELETE FROM events`);
     this.sql.exec(`DELETE FROM meta WHERE k IN ('recorded', 'dicestats')`);
     this.sql.exec(`UPDATE meta SET v = ? WHERE k = 'setup'`, JSON.stringify(setup));
-    this.room = new Room(setup, [], room.table.game.rng);
+    this._setMeta("waiting", true);
+    this.room = new Room(setup, [], room.table.game.rng, { held: true, subs: room.subs });
     this._save(0);
     await lobby.setSetup(this._meta("id"), setup);
     await this._report();
@@ -942,6 +1036,8 @@ export class GameRoom extends StoredObject {
   async webSocketClose(ws) {
     await this._voiceStop(ws);
     ws.serializeAttachment({ device: "?", seats: [] });
+    if (!this._load()) return;                       // the room is deleted
+    await this._presence();
     this._all({ t: "seats", seats: this._seats() });
     this._debugAll();
   }

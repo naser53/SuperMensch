@@ -204,7 +204,7 @@ class App {
       const who = r.players.map(p => (p.isAi ? "🤖" : esc(p.name))).join(this.rtl ? "، " : ", ");
       const over = r.over ? ` <span class="room-over">🏁 ${this.T("room_finished")}${r.winner ? " · " + this.T("room_winner", { p: this.S(r.winner) }) : ""}</span>` : "";
       h += `<div class="room${open ? " open" : ""}"><div class="room-head"><button class="room-name" data-act="room_open" data-val="${r.id}">` +
-        `<b>${esc(r.name)}</b>${over}<span class="muted small room-who">${who}</span></button>` +
+        `<b>${esc(r.name)}</b>${over}${r.present && !r.over ? ` <span class="pres${r.present[0] === r.present[1] ? " all" : ""}" title="${this.T("pres_some", { n: r.present[0], m: r.present[1] })}">👥 ${num(this.lang, r.present[0])}/${num(this.lang, r.present[1])}</span>` : ""}<span class="muted small room-who">${who}</span></button>` +
         `<button class="btn small" data-act="room_stats" data-val="${r.id}" title="${this.T("stats")}">📊 ${this.T("stats")}</button>` +
         (canDelete(r) ? `<button class="btn small" data-act="room_delete" data-val="${r.id}">${this.T(this.delSure === r.id ? "del_sure" : "del_room")}</button>` : "") +
         "</div>";
@@ -540,7 +540,8 @@ class App {
     this.hint.textContent = t(this.lang, this.board.viewMode ? "view_hint" : "view_hint_off");
     const dec = g.pending, p = g.players[g.turn];
     const locked = this.online && !this.rp && this.online.debugBy && this.online.debugBy.length ? this.online.debugBy : null;
-    const human = dec && !p.isAi && !g.over && !this.rp && !locked;     // replay (debug) mode: view only
+    const pres = this.online && !this.rp && !g.over ? this.online.pres : null, paused = this.paused();
+    const human = dec && !p.isAi && !g.over && !this.rp && !locked && !paused;     // replay (debug) mode: view only
     if (dec !== (this.sel && this.sel.dec)) { this.resetSelection(dec); this.tunnelOpen = null; }
     let status, hint = "", acts = "", list = "", opts = [], shown = g.state, hunterPick = null;
     const pre = {};                     // the roll-time buttons: roll, card, castle break, tunnels
@@ -556,8 +557,8 @@ class App {
       const again = this.online.seats.length;
       acts = (again ? btn('data-act="again"', this.T("play_again"), "primary") : "") + btn('data-act="menu"', this.T("new_game"), again ? "" : "primary");
     } else {
-      const who = t(this.lang, this.online && this.online.remote.has(g.turn) ? "online_other" : p.isAi ? "thinking" : "your_turn");
-      status = `<b class="rb-turn">${this.T("turn", { p: tr(this.lang, p.name), who })}</b> <span class="muted small">${this.T("round", { n: g.turnNo })}</span>`;
+      const who = t(this.lang, pres && pres.seats[g.turn] === "computer" ? "pres_plays" : this.online && this.online.remote.has(g.turn) ? "online_other" : p.isAi ? "thinking" : "your_turn");
+      status = `<b class="rb-turn">${this.T("turn", { p: tr(this.lang, p.name), who })}</b> <span class="muted small">${this.T("round", { n: g.turnNo })}</span>${this.presHtml(pres)}`;
       // a "dice" decision is only the table waiting for the server's throw: its debug note is not for players (#163)
       if (dec && dec.note && dec.kind !== "dice" && !(human && dec.kind === "keep")) hint = this.S(dec.note);
       if (dec && dec.kind === "dice") {
@@ -627,10 +628,15 @@ class App {
     }
     if (this.scoresMode) { hint = `<b>${this.T("scores_on")}</b> ${this.T("scores_legend")}`; list = ""; }
     if (locked && !g.over) { status = `<b class="rb-dbg">${this.T("replay_locked", { p: locked.map(x => x === "?" ? this.T("replay_someone") : this.S(x)).join("، ") })}</b>`; hint = ""; list = ""; }
+    else if (paused) {                 // not everyone is in, or somebody left (#177, #178)
+      const missing = pres.waiting ? pres.seats.map((s, i) => (s === "away" ? i : -1)).filter(i => i >= 0) : pres.ask ? pres.ask.seats : pres.hold;
+      status = `<b class="rb-turn">${this.T("pres_wait", { p: this.names(missing) })}</b>${this.presHtml(pres)}`;
+      hint = pres.waiting ? this.T("pres_wait_hint") : ""; list = "";
+    }
     if (this.rp) { status = `<b class="rb-dbg">${this.T("replay_on")}</b> ${status}`; hint = ""; list = ""; }
     this.shownOpts = opts;
     el.innerHTML = `<div class="rb-players">${this.playersHtml()}</div>
-      <div class="rb-status"><div class="rb-line">${status}</div></div>
+      <div class="rb-status"><div class="rb-line">${status}</div></div>${locked ? "" : this.presCard(pres)}
       <div class="rb-actions">${acts}</div>${this.replayBarHtml()}
       <div class="rb-tools">${this.toolsHtml()}</div>`;
     this.fitReplayBar(el);
@@ -658,6 +664,40 @@ class App {
     this.board.preview(human && dec.kind === "play" ? this.tutor.preview : null);   // the guide's «Show me»
   }
 
+  // ------------------------------------------------------------ who is here (server/presence.js)
+  // the game waits: not everyone has entered yet, or somebody left
+  paused() {
+    const o = this.online, m = o && o.pres;
+    return !!(m && !this.rp && this.game && !this.game.over && (m.waiting || m.ask || m.hold.length));
+  }
+
+  names(seats) { return seats.map(i => tr(this.lang, this.game.players[i].name)).join(this.rtl ? "، " : ", "); }
+
+  // "2/3" people in the room; green with a tick when everyone is here
+  presHtml(m) {
+    if (!m) return "";
+    const people = m.seats.filter(s => s !== "ai"), n = people.filter(s => s === "here").length, all = n === people.length;
+    return ` <span class="pres${all ? " all" : ""}" title="${all ? this.T("pres_all") : this.T("pres_some", { n, m: people.length })}">👥 ${num(this.lang, n)}/${num(this.lang, people.length)}${all ? " ✓" : ""}</span>`;
+  }
+
+  // the question after somebody left, and the button to go on without them after a no
+  presCard(m) {
+    if (!m || m.waiting || !(m.ask || m.hold.length)) return "";
+    const seats = m.ask ? m.ask.seats : m.hold, p = this.names(seats), plays = this.online.seats.length;
+    const btn = (act, key, cls = "") => `<button class="btn ${cls}" data-act="${act}">${this.T(key, { p })}</button>`;
+    const text = m.ask ? `<b>${this.T("pres_left", { p })}</b><div>${this.T("pres_ask", { p })}</div>` +
+        (m.ask.of > 1 ? `<div class="muted small">${this.T("pres_votes", { n: m.ask.yes, m: m.ask.of })}</div>` : "")
+      : `<b>${this.T("pres_hold", { p })}</b>`;
+    const acts = !plays ? "" : m.ask ? (m.ask.mine ? "" : btn("pres_yes", "pres_yes", "primary")) + btn("pres_no", "pres_no")
+      : btn("pres_goon", "pres_goon", "primary");
+    return `<div class="pres-card" role="dialog">${text}${acts ? `<div class="pres-acts">${acts}</div>` : ""}</div>`;
+  }
+
+  presSend(msg) {
+    const o = this.online;
+    if (o && o.ws && o.ws.readyState === 1) o.ws.send(JSON.stringify(msg));
+  }
+
   // one chip per player: colors, name, score, cards left, stuck / place
   playersHtml() {
     const g = this.game;
@@ -665,13 +705,16 @@ class App {
       const place = g.places.indexOf(i);
       const tags = [];
       if (this.online && this.online.seats.includes(i)) tags.push(`<span class="tag you">${this.T("you")}</span>`);
+      const at = this.online && this.online.pres && !this.practice ? this.online.pres.seats[i] : null;
+      if (at === "computer") tags.push(`<span title="${this.T("pres_plays")}">🤖</span>`);
       if (place >= 0) tags.push(`<span class="tag">${this.T("place", { n: place + 1 })}</span>`);
       if (g.mode === "two") tags.push(`<span class="cards" title="${this.T("cards", { n: g.cards[i] })}">${ICON.cardSmall}${num(this.lang, g.cards[i])}</span>`);
       if (g.stuck(i) && place < 0) tags.push(`<span class="stuck" title="${this.T("stuck")}">${ICON.stuck}</span>`);
       const vo = this.voice && this.voice.voiceOf(i);       // another device's microphone: mute it here
       if (vo) tags.push(`<button class="vq${vo.quiet ? " off" : ""}${vo.muted ? " shut" : ""}" data-act="vquiet" data-val="${i}" title="${this.T(vo.quiet ? "voice_loud" : "voice_quiet", { p: tr(this.lang, pl.name) })}">${vo.quiet ? ICON.earOff : ICON.ear}</button>`);
       const talk = this.voice && this.voice.speaking.has(i) ? " speaking" : "";
-      return `<div class="chip${talk}${i === g.turn && !g.over ? " turn" : ""}${place >= 0 ? " done" : ""}" data-act="chip" data-val="${i}">` +
+      return `<div class="chip${talk}${i === g.turn && !g.over ? " turn" : ""}${place >= 0 ? " done" : ""}${at === "away" ? " away" : ""}" data-act="chip" data-val="${i}">` +
+        (at === "here" || at === "away" ? `<span class="pdot ${at}" title="${this.T(at === "here" ? "pres_here" : "pres_away")}"></span>` : "") +
         pl.colors.map(c => `<span class="dot" style="background:${COLORS[c]}"></span>`).join("") +
         `<span class="nm">${this.S(pl.name)}</span><b class="pts" title="${this.T("score", { n: g.state.scores[i] })}">${esc(num(this.lang, g.state.scores[i]))}</b>${tags.join("")}</div>`;
     }).join("");
@@ -1146,7 +1189,7 @@ class App {
   boardClick(hit, ev) {
     const g = this.game, sel = this.sel;
     if (g && this.tutor.helpOn) return;              // "?": the guide's layer explains taps, nothing is played
-    if (this.busy() || this.rp || (this.online && this.online.debugBy && this.online.debugBy.length)) return;
+    if (this.busy() || this.rp || this.paused() || (this.online && this.online.debugBy && this.online.debugBy.length)) return;
     if (g && hit && hit.die !== undefined) { this.dieClick(hit, ev); return; }
     if (g && hit && hit.tunnel && g.pending && g.pending.kind === "pre_roll" && !g.players[g.turn].isAi) {   // a tap on a drawn tunnel declares it
       const o = g.pending.options.find(o => Array.isArray(o.payload) && o.payload.join() === hit.tunnel.join());
@@ -1476,12 +1519,15 @@ class App {
       if (this.rp) this.render();             // the replay bar counts the new events too
     } else if (m.t === "history") {
       this.replayAnswer(m);
+    } else if (m.t === "presence") {
+      o.pres = m;
+      if (this.game) this.render();
     } else if (m.t === "debug") {
       o.debugBy = m.by || [];
       this.render();
     } else if (m.t === "refused") {
       o.sent = null;
-      this.showToast(m.reason === "debug" ? this.T("replay_locked_short") : esc(m.reason), true);
+      this.showToast(m.reason === "debug" ? this.T("replay_locked_short") : m.reason === "paused" ? this.T("pres_paused") : esc(m.reason), true);
       if (m.reason === "stale") this.hello();
       if (m.reason === "admin only" && this.rp) { this.exitReplay(); return; }   // a wrong admin key
       this.render();
@@ -1522,7 +1568,7 @@ class App {
   // a move of this device: send it, and show it when the server sends it back to everybody
   sendMove(opt, entries) {
     const o = this.online, g = this.game;
-    if (this.rp || (o.debugBy && o.debugBy.length) || o.sent || o.queue.length || !g.pending || !o.seats.includes(g.pending.player)) return;
+    if (this.rp || this.paused() || (o.debugBy && o.debugBy.length) || o.sent || o.queue.length || !g.pending || !o.seats.includes(g.pending.player)) return;
     let ev;
     try { ev = this.table.eventFor(opt); } catch { return; }
     o.sent = { seq: this.table.events.length, pick: ev.pick, entries };
@@ -1809,6 +1855,8 @@ function wire(app) {
     else if (act === "clicks") { app.resetSelection(g.pending); app.render(); }
     else if (act === "menu") { app.hudOpen = false; app.askLeave(true); }
     else if (act === "again") app.playAgain();
+    else if (act === "pres_yes" || act === "pres_no") { const q = app.online.pres && app.online.pres.ask; if (q) app.presSend({ t: "vote", yes: act === "pres_yes", seats: q.seats }); }
+    else if (act === "pres_goon") app.presSend({ t: "goon" });
     else if (act === "hud") { app.hudOpen = !app.hudOpen; app.render(); }
     else if (act === "help") app.tutor.toggleHelp();
     else if (act === "sound") { app.sound = !app.sound; sound.setOn(app.sound); app.persist(); app.render(); }

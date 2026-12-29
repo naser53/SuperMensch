@@ -289,7 +289,7 @@ $("#createBtn").onclick = async () => {
     return s.value === "ai" ? { ai: true, colors: cols } : { user: +s.value, colors: cols };
   });
   try {
-    const r = await api("games", { name: $("#gName").value, setup: { mode, colors, level: $("#gLevel").value, engine: $("#gEngine").value, corridor: +$("#gCorr").value, seats } });
+    const r = await api("games", { name: $("#gName").value, setup: { mode, colors, level: $("#gLevel").value, engine: $("#gEngine").value, type: $("#gType").value, corridor: +$("#gCorr").value, seats } });
     show("#createMsg", T("room_made", { name: r.name, id: r.id }));
     $("#gName").value = "";
     loadRooms();
@@ -306,6 +306,9 @@ const engineSel = g => !g.setup.players.some(p => p.isAi) ? "" :
   ENGINES.map(([v, k]) => `<option value="${v}" ${(g.setup.engine || "beginner") === v ? "selected" : ""}>${E(k)}</option>`).join("") + "</select></span>";
 
 // where the dice of a room come from (owner, 2026-12-26; server/core.js DICE_SOURCES)
+const typeSel = g => `<span title="${E("type_tip")}">${E("type_h")} <select data-type="${g.id}">` +
+  ["friendly", "tournament"].map(v => `<option value="${v}" ${(g.setup.type || "friendly") === v ? "selected" : ""}>${E("type_" + v)}</option>`).join("") + "</select></span>" +
+  (g.setup.type === "tournament" ? ` <span class="muted small">${E("type_tip")}</span>` : "");
 const diceSel = g => `<span title="${E("dice_tip")}">${E("dice_h")} <select data-dice="${g.id}">` +
   ["standard", "clock"].map(v => `<option value="${v}" ${(g.setup.dice || "standard") === v ? "selected" : ""}>${E("dice_" + v)}</option>`).join("") + "</select></span>";
 
@@ -321,7 +324,7 @@ async function loadRooms(list) {
   };
   $("#rooms").innerHTML = (gs.length ? gs.map(g => `<div class="row"><b>${esc(g.name)}</b>
     <code>${g.id}</code> ${g.byUser ? `<span class="muted" title="${E("by_player_tip")}">👤 ${E("by_player")}</span>` : ""} <span class="muted">${g.setup.corridor ? E("n_fields", { n: N(g.setup.corridor) }) + " · " : ""}${state(g)} · ${esc(dateText(g.updated))}</span>
-    ${engineSel(g)} ${diceSel(g)}
+    ${typeSel(g)} ${engineSel(g)} ${diceSel(g)}
     <span title="${E("passkey_tip")}">${E("passkey_lbl")} <input data-pk="${g.id}" value="${esc(g.passkey || "")}" size="6" maxlength="6" inputmode="numeric"> <button data-pks="${g.id}">${E("passkey_save")}</button></span>
     <button data-edit="${g.id}">${E("edit_players")}</button> <button data-dbg="${g.id}">${E("debug")}</button> <button data-del="${g.id}">${E("delete")}</button></div>
     <div id="edit-${g.id}"></div>`).join("") : `<div class="muted">${E("no_rooms")}</div>`) + `<div id="delMsg"></div>`;
@@ -334,6 +337,10 @@ async function loadRooms(list) {
   document.querySelectorAll("[data-eng]").forEach(s => s.onchange = async () => {
     try { await loadRooms(await api("admin/engine", { id: s.dataset.eng, engine: s.value })); show("#delMsg", T("saved_dot")); }
     catch (e) { show("#delMsg", e.message, true); }
+  });
+  document.querySelectorAll("[data-type]").forEach(s => s.onchange = async () => {
+    try { await loadRooms(await api("admin/roomtype", { id: s.dataset.type, type: s.value })); show("#delMsg", T("saved_dot")); }
+    catch (e) { show("#delMsg", e.message, false); }
   });
   document.querySelectorAll("[data-dice]").forEach(s => s.onchange = async () => {
     try { await loadRooms(await api("admin/dice", { id: s.dataset.dice, source: s.value })); show("#delMsg", T("saved_dot")); }

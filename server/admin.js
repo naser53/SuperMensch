@@ -3,7 +3,7 @@
 // Returns a Response, or null when <what> is not an admin route (the worker answers 404).
 
 import { Config } from "../js/config.js";
-import { cleanBoard, cleanRings, cleanColors, cleanName, cleanPasskey, cleanRules, editSetup, isGameId, newPasskey, ruleDefaults, withDice, withEngine } from "./core.js";
+import { cleanBoard, cleanRings, cleanColors, cleanName, cleanPasskey, cleanRules, editSetup, isGameId, newPasskey, ruleDefaults, withDice, withEngine, withType } from "./core.js";
 
 export async function adminApi(what, body, { env, lobby, settings, json, fail }) {
   if (what === "check") return json({ ok: true });
@@ -79,6 +79,13 @@ export async function adminApi(what, body, { env, lobby, settings, json, fail })
     await env.ROOM.get(env.ROOM.idFromName(body.id)).setDice(body.source);
     await lobby.updateSetup(body.id, setup);
     return json(await lobby.allGames());
+  }
+  if (what === "roomtype" && body && isGameId(body.id)) {    // friendly or tournament (ROOM_TYPES)
+    const old = await lobby.setupOf(body.id);
+    if (!old) return fail("no such game", 404);
+    const setup = withType(old, body.type);
+    await env.ROOM.get(env.ROOM.idFromName(body.id)).setType(body.type);
+    return json(await lobby.updateSetup(body.id, setup));
   }
   if (what === "engine" && body && isGameId(body.id)) {      // the computer's level in a room
     const old = await lobby.setupOf(body.id);

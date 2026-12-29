@@ -4,6 +4,16 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.13.0 (2026-12-29)
+
+* **Who is in the room** (owner, #177): the top of the game shows how many players are here, with a dot on each
+  player's chip, and the room list shows it too. A new game throws no dice until every person has entered.
+* **When a player leaves** (owner, #178), everyone present is asked whether to go on. If all say yes, the
+  computer plays for the missing player until they come back; if anyone says no, the game waits, with a
+  button to go on without them. A broken connection counts as leaving after one minute.
+* **Room type** on the admin page (owner, #179): friendly (default) or tournament. The tournament rules come
+  later; until then such a room plays like a friendly one.
+
 ## v3.12.0 (2026-12-29)
 
 * Room stats: **how often each dice number came up** (owner, #180), 1 to 6 with percent, per player and for

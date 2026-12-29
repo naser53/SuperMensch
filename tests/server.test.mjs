@@ -536,3 +536,18 @@ test("every admin rule has its (i) explanation in every language (#161)", () => 
   for (const l of LANGS) for (const r of Config.RULES) assert.ok(RULE_HELP[l] && RULE_HELP[l][r.key], `${l} ${r.key}`);
   for (const l of LANGS) assert.deepEqual(Object.keys(RULE_HELP[l]).sort(), Config.RULES.map(r => r.key).sort());
 });
+
+test("a held room throws nothing until it starts; the computer plays a missing person's seat to the end", () => {
+  const su = checkSetup({ mode: "two", colors: 4, seats: [{ ai: true, colors: [0, 2] }, { user: 1, colors: [1, 3] }] }, users);
+  const room = new Room(su, [], mulberry32(3), { held: true });
+  assert.equal(room.events.length, 0);
+  assert.throws(() => room.move(0, { pick: 0 }, [1]), /paused/);
+  const first = room.start();
+  assert.ok(first.events.length > 0 && first.frames.length === first.events.length);
+  assert.equal(room.table.game.pending.player, 1);
+  const r = room.setSubs([1]);
+  assert.equal(r.from, first.events.length);
+  assert.ok(room.table.game.over);
+  assert.ok(!room.setup.players[1].isAi);                       // the results still name the person
+  assert.equal(new Room(su, room.events, mulberry32(3), { subs: [1] }).fingerprint(), room.fingerprint());
+});
