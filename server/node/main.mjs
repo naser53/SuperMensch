@@ -83,7 +83,19 @@ server.on("upgrade", (req, sock, head) => {
       try { await room.webSocketClose(s, code, reason.toString(), true); } finally { room.ctx.sockets.delete(s); }
     }));
     ws.on("error", e => console.error("ws", e.message));
+    ws.alive = true;
+    ws.on("pong", () => { ws.alive = true; });
   });
 });
+
+// A phone that lost its network or fell asleep does not say goodbye: one that leaves a ping without an
+// answer is cut off, so its seat is free again and the others hear about it (server/presence.js).
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.alive) { ws.terminate(); continue; }
+    ws.alive = false;
+    ws.ping();
+  }
+}, +process.env.PING_MS || 20e3).unref();
 
 server.listen(PORT, HOST, () => console.log(`SuperMensch on port ${PORT}${HOST ? ` (${HOST})` : ""}, data in ${DATA}${env.ADMIN_KEY ? "" : " (no ADMIN_KEY: the admin page stays locked)"}`));

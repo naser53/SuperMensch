@@ -385,7 +385,7 @@ class App {
     const notes = [];
     if (d.level && d.level !== "beginner") notes.push(`${this.T("dice_level")}: ${this.T("level_" + d.level)}`);
     if (d.diceGames < d.games) notes.push(this.T("stats_dice_games", { k: N(d.diceGames), n: N(d.games) }));
-    return `<h4>${this.T("stats_dice")}</h4><div class="stats-wrap"><table class="stats-table dice-table"><tr><th>${this.T("st_name")}</th>${[1, 2, 3, 4, 5, 6].map(v => `<th>${N(v)}</th>`).join("")}<th>${this.T("st_total")}</th></tr>` +
+    return `<h4>${this.T("stats_dice")}</h4><div class="stats-wrap"><table class="stats-table dice-table"><tr><th>${this.T("st_name")}</th>${[1, 2, 3, 4, 5, 6].map(v => `<th>${dieHtml(v, "", `role="img" aria-label="${N(v)}" title="${N(v)}"`)}</th>`).join("")}<th>${this.T("st_total")}</th></tr>` +
       d.players.map(p => row(p.isAi ? "🤖 " + this.T("computer") : this.S(p.name), p.dice)).join("") + row(this.T("st_all"), total, "all") + "</table></div>" +
       notes.map(x => `<div class="muted small">${x}</div>`).join("");
   }

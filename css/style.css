@@ -575,6 +575,8 @@ label.check.on { color: var(--accent); }
 #stats .dice-table th:nth-child(2), #stats .dice-table td:nth-child(2) { text-align: center; }
 #stats .dice-table th, #stats .dice-table td { padding: 5px 4px; }
 #stats .dice-table td:nth-child(1) { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+#stats .dice-table .die { width: 26px; height: 26px; margin: 0 auto; padding: 3px; gap: 0; border-width: 1.5px; border-radius: 6px; box-sizing: border-box; cursor: default; }
+#stats .dice-table .die i { width: 5px; height: 5px; }
 #stats .dice-table .small { font-weight: 400; }
 #stats .dice-table .all td { font-weight: 700; }
 #stats .acts { display: flex; justify-content: flex-end; }
