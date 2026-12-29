@@ -171,7 +171,7 @@ class App {
     el.dir = this.rtl ? "rtl" : "ltr";
     let h = `<div class="card"><div class="top"><div><h1>${this.T("title")}</h1>
       <div class="muted">${this.T("subtitle")} · v${VERSION}</div></div><div class="top-tools"><button class="btn tu-first-help" data-act="guide" title="${esc(this.tutor.text("help"))}" aria-label="${esc(this.tutor.text("help"))}"><b>?</b></button>${this.langSelect()}</div></div>`;
-    h += `<div class="room-bar"><input id="rsearch" type="search" placeholder="${this.T("search_ph")}" value="${esc(this.search || "")}" autocomplete="off">` +
+    h += `<div class="room-bar"><input id="rsearch" name="room-search" type="search" placeholder="${this.T("search_ph")}" value="${esc(this.search || "")}" autocomplete="off">` +
       (this.make ? "" : `<button class="btn primary" data-act="mk_open">＋ ${this.T("new_room")}</button>`) + "</div>";
     if (this.make) h += this.makeHtml();
     el.innerHTML = h + `<div id="roomlist">${this.roomsHtml()}</div></div>`;
@@ -218,7 +218,7 @@ class App {
           (p.colors || []).map(c => `<span class="dot" style="background:${COLORS[c]}"></span> `).join("") + `${esc(p.name)}</button>`;
       }
       h += "</div>";
-      if (free.length) h += `<div class="passkey-row"><label>${this.T("passkey")} <input id="pk" class="passkey" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" value="${esc(this.pick.passkey || "")}"></label></div>`;
+      if (free.length) h += `<div class="passkey-row"><label>${this.T("passkey")} <input id="pk" class="passkey" type="password" name="room-passkey" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" value="${esc(this.pick.passkey || "")}"></label></div>`;
       if (r.colorsOpen) for (const i of this.pick.seats) h += this.roomColorsHtml(r, i);
       for (const i of this.pick.seats) h += this.roomAnimalHtml(r, i);
       if (free.length) h += `<button class="btn primary start" data-act="join">${this.T("start")}</button>`;
@@ -1872,7 +1872,13 @@ function wire(app) {
   });
   document.addEventListener("input", e => {
     if (e.target.id === "pk") { e.target.value = e.target.value.replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0)).replace(/\D/g, "").slice(0, 6); app.pick.passkey = e.target.value; }
-    else if (e.target.id === "rsearch") { app.search = e.target.value; app.renderRoomList(); }
+    else if (e.target.id === "rsearch") {
+      // Only the player typing changes the search. A browser password manager sees the passkey box
+      // of an opened room and fills its saved user name into this box (it is the text field before
+      // it); that emptied the list on desktop Chrome. Such a fill comes while the box has no focus.
+      if (document.activeElement !== e.target) { e.target.value = app.search || ""; return; }
+      app.search = e.target.value; app.renderRoomList();
+    }
     else if (e.target.dataset.mk) app.makeInput(e.target);
   });
   document.addEventListener("change", e => {
