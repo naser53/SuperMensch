@@ -4,6 +4,11 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.13.2 (2026-12-29)
+
+* Desktop Chrome: opening a room no longer empties the room list. The password manager filled its saved user
+  name into the search box when the passkey box appeared; the search now changes only by typing (owner).
+
 ## v3.13.1 (2026-12-29)
 
 * A device that vanishes without a goodbye (no network, a sleeping phone) is noticed within 40 seconds: its
