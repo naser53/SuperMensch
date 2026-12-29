@@ -940,7 +940,8 @@ also ran on Cloudflare from the same code; the owner left Cloudflare then, and e
   the game pauses meanwhile. **All must say yes** (owner): then the seat goes into meta `subs` and the room's
   computer level plays it until its player is back (the setup and the stats keep the person). One no: the game
   waits (`hold`), and "go on without" asks everyone again. The open question and `hold` live in memory only;
-  after a restart the minute starts again. Messages: `presence`, `vote`, `goon` (comment above `GameRoom`).
+  after a restart the minute starts again.
+  The server pings every socket each 20 s (`PING_MS`) and cuts off one that did not answer the last ping (v3.13.1). Messages: `presence`, `vote`, `goon` (comment above `GameRoom`).
 * **Room type** (v3.13.0, #179): `setup.type` = `"tournament"`, or absent for friendly (`withType`, `POST
   /api/admin/roomtype {id, type}`; admin only). **Its rules are not written yet**; it changes nothing so far.
 * **Data reset** (admin, Rooms tab; `POST /api/admin/reset {mode, confirm}`): `hide` marks every room,

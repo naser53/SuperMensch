@@ -4,6 +4,13 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.13.1 (2026-12-29)
+
+* A device that vanishes without a goodbye (no network, a sleeping phone) is noticed within 40 seconds: its
+  seat is free to come back to, and the others are asked a minute later (until now it could stay "here").
+* Room stats: the dice table shows the die faces instead of the numbers 1 to 6 (owner).
+* A test keeps the rule that a room never leaves the room list because its game ended or everyone left.
+
 ## v3.13.0 (2026-12-29)
 
 * **Who is in the room** (owner, #177): the top of the game shows how many players are here, with a dot on each

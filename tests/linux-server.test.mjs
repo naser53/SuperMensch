@@ -371,3 +371,42 @@ test("who is in the room: no throw before everyone is in, the vote after somebod
     for (const d of [a2, b2, c]) d.ws.close();
   } finally { await s.stop(); }
 });
+
+test("a device that vanished is noticed, and a room stays in the list when everyone left and when its game ended", async () => {
+  const s = await start(fs.mkdtempSync(path.join(os.tmpdir(), "sm-")), { PING_MS: "150", AWAY_MS: "100" });
+  const post = async (p, b) => (await fetch(`${s.base}/api/${p}`, { method: "POST", headers: H, body: JSON.stringify(b) })).json();
+  const until = async (what, fn) => { for (let i = 0; i < 400; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 40)); } throw new Error("waited for: " + what); };
+  try {
+    const mk = await post("games", { name: "L", setup: { mode: "one", colors: 4, seats: [{ user: 1, colors: [0] }, { user: 2, colors: [1] }] } });
+    const pk = (await post("admin/games", {})).find(g => g.id === mk.id).passkey;
+    const row = async () => (await (await fetch(s.base + "/api/games?token=other")).json()).find(g => g.id === mk.id);
+    let a = await open(s.port, mk.id, pk, "ta", [0]);
+    const mute = new WebSocket(`ws://localhost:${s.port}/api/games/${mk.id}/ws`, { autoPong: false });   // never answers a ping
+    mute.on("open", () => mute.send(JSON.stringify({ t: "hello", token: "tb", seats: [1], passkey: pk })));
+    await until("both in", () => a.got.some(m => m.t === "presence" && !m.waiting));
+    await until("asked", () => a.got.some(m => m.t === "presence" && m.ask));
+    assert.deepEqual((await row()).held, [0]);                    // the vanished player's name is free again
+    a.ws.send(JSON.stringify({ t: "leave" }));
+    await until("empty", async () => (await row()).present[0] === 0);
+
+    // back in; the other's place goes to the computer, and the game is played to its end
+    a = await open(s.port, mk.id, pk, "ta", [0]);
+    let sent = -1, seen = 0, at = 0, view = null, taken = false;
+    const step = () => {
+      for (; seen < a.got.length; seen++) {
+        const m = a.got[seen];
+        if (m.t === "state") { at = m.events.length; view = m.game; }
+        if (m.t === "events") { at = m.from + m.events.length; view = m.view; }
+        if (m.t === "presence" && m.ask && !m.ask.mine) a.ws.send(JSON.stringify({ t: "vote", yes: true, seats: m.ask.seats }));
+        if (m.t === "presence" && m.seats[1] === "computer") taken = true;
+      }
+      if (taken && !view.over && view.pending && view.pending.player === 0 && at !== sent) { sent = at; a.ws.send(JSON.stringify({ t: "move", seq: at, ev: { pick: 0 } })); }
+    };
+    step();
+    a.ws.on("message", step);
+    await until("the end", () => view.over);
+    a.ws.close();
+    await until("empty again", async () => (await row()).present[0] === 0);
+    assert.equal((await row()).over, true);
+  } finally { await s.stop(); }
+});

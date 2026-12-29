@@ -317,7 +317,12 @@ test("admin debug: rewind N and roll dice go back to a dice turn and throw it ag
   const rs = room.debug("reset");
   assert.equal(rs.turn, null);
   assert.deepEqual(rs.room.setup, su);
-  assert.ok(diceTurns(su, rs.room.events).length <= 2);
+  // back at the first choice of the person: nobody has moved yet but the computer, and turns with no
+  // move pass by themselves, so how many dice turns that takes is chance
+  assert.equal(rs.room.table.game.pending.player, 0);
+  assert.ok(diceTurns(su, rs.room.events).length >= 1);
+  assert.ok(rs.room.events.length < room.events.length);
+  assert.equal(rs.room.fingerprint(), new Room(su, rs.room.events).fingerprint());
   // a device rebuilds the new game from its events
   const device = Table.replay(su, rd.room.events);
   assert.equal(fingerprint(device.game), rd.room.fingerprint());
