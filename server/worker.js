@@ -182,6 +182,10 @@ export class Lobby extends StoredObject {
     // every finished game of a room (rooms are played again in place): its result and stats (gameStats)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS results (id INTEGER PRIMARY KEY AUTOINCREMENT, game TEXT NOT NULL,
       at INTEGER, result TEXT, stats TEXT, hidden INTEGER NOT NULL DEFAULT 0)`);
+    // counted = 0: a game before the last "play again" of its room. The room stats start from zero with
+    // every new game (owner, 2026-12-29); the history keeps it.
+    const rcols = this.sql.exec(`PRAGMA table_info(results)`).toArray().map(c => c.name);
+    if (!rcols.includes("counted")) this.sql.exec(`ALTER TABLE results ADD COLUMN counted INTEGER NOT NULL DEFAULT 1`);
     this._seed();
   }
 
@@ -484,9 +488,12 @@ export class Lobby extends StoredObject {
 
   setResultStats(row, stats) { this.sql.exec(`UPDATE results SET stats = ? WHERE id = ?`, JSON.stringify(stats), row | 0); }
 
-  // the stats of a room's finished games, oldest first (each a gameStats list)
+  // "play again": the room's finished games no longer count in its stats (they stay in the history)
+  uncountResults(id) { this.sql.exec(`UPDATE results SET counted = 0 WHERE game = ?`, id); }
+
+  // the stats of a room's finished games since its last "play again", oldest first (each a gameStats list)
   resultStats(id) {
-    return this.sql.exec(`SELECT stats FROM results WHERE game = ? AND hidden = 0 ORDER BY id`, id).toArray().map(r => JSON.parse(r.stats));
+    return this.sql.exec(`SELECT stats FROM results WHERE game = ? AND hidden = 0 AND counted = 1 ORDER BY id`, id).toArray().map(r => JSON.parse(r.stats));
   }
 
   // The admin's data reset (owner, 2026-12-25), before the rooms by anyone:
@@ -1008,7 +1015,8 @@ export class GameRoom extends StoredObject {
   // "Play again" (owner, 2026-11-02; in the same room since 2026-12-25: rooms are reusable): a
   // device that plays in this finished game starts the next one here, with the same players, colors,
   // name and passkey, and today's rules of the admin. The finished game stays in the Lobby's results
-  // (stored when it ended, _report). Every device loads the room again.
+  // (stored when it ended, _report) and in the history, but the room stats start from zero (owner,
+  // 2026-12-29). Every device loads the room again.
   async again(ws) {
     const room = this._load(), a = ws.deserializeAttachment() || {};
     if (!room.table.game.over || !(a.seats || []).length) {
@@ -1017,7 +1025,7 @@ export class GameRoom extends StoredObject {
     }
     const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName("lobby"));
     await this._report();                                        // the result is kept (once)
-    await this.fillStats();
+    await lobby.uncountResults(this._meta("id"));               // the stats start from zero (owner, 2026-12-29)
     const setup = JSON.parse(JSON.stringify(room.setup));
     const rules = rulesFor(await lobby.rules(), setup.colors);    // the next game: the admin's rules of now
     if (rules) setup.rules = rules; else delete setup.rules;

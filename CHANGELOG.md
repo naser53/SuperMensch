@@ -4,6 +4,11 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.13.3 (2026-12-29)
+
+* Room stats start from zero with every "Play again": they show only the new game (owner). The finished
+  games stay in the history.
+
 ## v3.13.2 (2026-12-29)
 
 * Desktop Chrome: opening a room no longer empties the room list. The password manager filled its saved user

@@ -928,8 +928,9 @@ also ran on Cloudflare from the same code; the owner left Cloudflare then, and e
 * **First page:** a search box (room names and player names, filtered on the page), "New room", and the
   rooms; a tap on a room opens the names nobody plays right now, the passkey and Start. Each room has a
   Stats button and, for its maker or a browser with the admin key, Delete.
-* **Stats** (`GET /api/games/<ID>/stats`): per player over every finished game of the room and the one going
-  on: points, tunnel used, times hit, hits made, generals, marshals, wins, and the rank in the room by
+* **Stats** (`GET /api/games/<ID>/stats`): per player over the room's game since its last "Play again"
+  (owner, 2026-12-29: the stats start from zero with every new game; the finished games stay in the history,
+  `results.counted = 0`): points, tunnel used, times hit, hits made, generals, marshals, wins, and the rank in the room by
   points (`gameStats` replays a game's events and counts inside `Game._applyPlay`; `roomStats` adds them up).
   Below them how often each dice number came up, per player and together (#180, v3.12.0; `dice` in the stats; a
   finished game stored without it is counted from its events, `GameRoom.fillStats`).
