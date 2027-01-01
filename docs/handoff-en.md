@@ -168,7 +168,11 @@ use a card.
   capturing any three of its pieces at once; the rest stay as whatever they now form.
 * Opponents cannot jump over a castle; its owner can.
 * **Gate right:** if a structure piece stands on an opponent's gate, that gate's owner may
-  capture it by coming out of the yard with a 6.
+  capture it by coming out of the yard with a 6. The rest of the structure is then looked at again
+  (owner, 2027-01-01, game BAPN-59; v3.14.0): a piece left alone may be captured with the other die of
+  the throw (by the piece that just came in, or another one); two left of a castle are a wall, safe but
+  passable. Each capture has its normal points, no break bonus. `Game._stepAfter` / `_afterGate`, steps
+  marked `freed`; these plays come last in the options, so older games keep their option numbers.
 * Structures change form as pieces are captured or move away.
 
 ### 3.10 Scoring and ranks

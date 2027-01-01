@@ -87,7 +87,7 @@ class Encoder {
 // cache: the scored copy of each step state (sequences that share their first steps share it).
 export function scoredStates(g, steps, states, kind = "normal", target = null, cache = null) {
   const p = g.turn, structs = g.structures(g.state), own = new Set(g.players[p].colors);
-  const breaks = kind === "break" || steps.some(s => s.captures.some(c => {
+  const breaks = kind === "break" || steps.some(s => !s.freed && s.captures.some(c => {
     const x = structs.get(c.abs);
     return x && !own.has(x[1]) && !c.gate_right && c.victim[0] === "p";
   }));
@@ -104,13 +104,14 @@ export function scoredStates(g, steps, states, kind = "normal", target = null, c
 // the steps of a play, from state st, as the page animates them: [{ before, after, step }]
 export function playEntries(g, play, st = g.state) {
   const structs = g.structures(st), steps = [], states = [];
-  let cur = st;
+  let cur = st, after = null;
   for (const s of play.steps) {
-    const r = g.step(cur, g.turn, s.mover, s.die, structs, play.target);
+    const r = g._stepAfter(cur, g.turn, s.mover, s.die, structs, play.target, after);
     if (!r) break;
     steps.push(r[1]);
     states.push(r[0]);
     cur = r[0];
+    if (play.kind !== "break") after = g._afterGate(r[1], cur, structs, after);
   }
   const scored = st === g.state ? scoredStates(g, steps, states, play.kind, play.target) : states;
   return steps.map((step, k) => ({ before: k ? scored[k - 1] : st, after: scored[k], step }));

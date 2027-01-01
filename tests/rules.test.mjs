@@ -6,6 +6,7 @@ import { Config } from "../js/config.js";
 import { Decision, Game, Option, Player, TUN, YARD } from "../js/engine.js";
 import { playOne } from "./simulate.mjs";
 import { allGames } from "./golden.mjs";
+import { playEntries } from "../server/frames.js";
 
 function make(mode = "two") {
   const ps = mode === "two"
@@ -153,6 +154,38 @@ test("castle: no passing", () => {
     const r = p.state.pos[0][0];
     assert.ok(!(r >= 20 && r <= 30 && r > 22));
   }
+});
+
+test("gate right: a piece left alone by it may be captured with the other die (owner, 2027-01-01)", () => {
+  // game BAPN-59: a yellow wall on red's fields 1 and 2, red has a 6 and a 1
+  const g = make();
+  put(g, 1, 0, g.relOf(1, 0)); put(g, 1, 1, g.relOf(1, 1));
+  put(g, 3, 0, 20);                                          // the other color can play both dice
+  const both = g.playsFor(0, [1, 6]).filter(p => p.state.pos[1][0] === YARD && p.state.pos[1][1] === YARD);
+  assert.equal(both.length, 1);
+  assert.equal(both[0].state.pos[0].filter(r => r === 1).length, 1);
+  const before = g.state.scores[0], pts = g.piecePoints(1, g.relOf(1, 0)) + g.piecePoints(1, g.relOf(1, 1));
+  g.pending = new Decision("play", 0, [new Option("", both[0])], [1, 6]);
+  const q = g.sequences();                                   // the page can click it: 6 first, then 1
+  assert.ok(q.length && q.every(x => x.steps[0].die === 6));
+  const e = playEntries(g, both[0]);
+  assert.equal(e.length, 2);
+  assert.ok(e[0].after.scores[0] > before);                  // each capture shows its own points
+  g._applyPlay(both[0]);
+  assert.equal(g.state.scores[0] - before, pts);             // two captures, no wall bonus
+  // without the capture on the gate the wall still holds
+  const h = make();
+  put(h, 1, 0, h.relOf(1, 0)); put(h, 1, 1, h.relOf(1, 1)); put(h, 3, 0, h.relOf(3, h.L - 1));
+  assert.ok(!h.playsFor(0, [2, 3]).some(p => p.state.pos[1].slice(0, 2).includes(YARD)));
+});
+
+test("gate right on a castle: the two left are a wall, safe but passable", () => {
+  const g = make();
+  [0, 1, 2].forEach((a, i) => put(g, 1, i, g.relOf(1, a)));
+  for (const d of [1, 2]) assert.ok(!g.playsFor(0, [6, d]).some(p => p.state.pos[1].filter(r => r === YARD).length > 2));
+  assert.ok(g.playsFor(0, [6, 4]).some(p => p.state.pos[0].includes(4) && p.state.pos[1][0] === YARD));
+  put(g, 1, 3, g.relOf(1, 3));                               // four in a row: three left, still a castle
+  assert.ok(!g.playsFor(0, [6, 5]).some(p => p.state.pos[0].includes(5)));
 });
 
 test("castle break with three dice", () => {
