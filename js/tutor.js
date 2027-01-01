@@ -275,9 +275,9 @@ export class Tutor {
       }
       // captures the dice allow
       const caps = [];
-      for (const q of seqs) for (const s of q.steps) for (const c of s.captures || []) caps.push(c);
+      for (const q of seqs) for (const s of q.steps) for (const c of s.captures || []) caps.push(s.freed ? { ...c, freed: true } : c);
       const opp = c => { const x = structs.get(c.abs); return x && !own.has(x[1]) ? x : null; };
-      const brk = caps.find(c => !c.gate_right && opp(c) && opp(c)[2].length === 2);
+      const brk = caps.find(c => !c.gate_right && !c.freed && opp(c) && opp(c)[2].length === 2);
       if (brk) add("wall_break", { board: { cells: opp(brk)[2] } });
       const gr = caps.find(c => c.gate_right && opp(c));
       if (gr) add("gate_right", pieceAt(gr.victim));

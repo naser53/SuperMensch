@@ -613,15 +613,41 @@ export class Game {
     return [ns, new Step(m, die, src, dst, captures, entered)];
   }
 
+  // §10 gate right (owner, 2027-01-01): once a 6 from the yard has taken a wall's or castle's piece
+  // off the gate, the rest is looked at again. A piece left alone may be captured with the other
+  // die and a castle that became a wall may be passed; two or more left still protect each other.
+  // after: the structures since that capture (null before one). A step that is allowed only
+  // because of it is marked `freed`.
+  _stepAfter(st, p, m, die, structs, target, after) {
+    const r = this.step(st, p, m, die, structs, target);
+    if (!after) return r;
+    const guarded = (q, map) => q[1].captures.some(c => c.victim[0] === "p" && map.has(c.abs));
+    if (r) {
+      if (guarded(r, structs) && !guarded(r, after)) r[1].freed = true;
+      return r;
+    }
+    const q = this.step(st, p, m, die, after, target);
+    if (!q || guarded(q, after)) return null;
+    q[1].freed = true;
+    return q;
+  }
+
+  // the structures after this step, if it used the gate right; else `after` as it was
+  _afterGate(step, ns, structs, after) {
+    return step.captures.some(c => c.gate_right && c.victim[0] === "p" && structs.has(c.abs)) ? this.structures(ns) : after;
+  }
+
   // ------------------------------------------------------------ sequences
-  _valid(p, steps, structs, breakRoll = false, target = null, st0 = null, strictSix = false) {
+  // freed: false = the rule before 2027-01-01 (see playsFor)
+  _valid(p, steps, structs, breakRoll = false, target = null, st0 = null, strictSix = false, freed = true) {
+    if (!freed && steps.some(s => s.freed)) return false;
     const own = new Set(this.players[p].colors);
     const prot = new Map();
     for (const s of steps) {
       for (const c of s.captures) {
         const st_ = structs.get(c.abs);
         if (c.victim[0] !== "p" || st_ === undefined || own.has(st_[1])) continue;
-        if (c.gate_right) continue;                  // §10 gate right
+        if (c.gate_right || s.freed) continue;       // §10 gate right
         if (!prot.has(st_[0])) prot.set(st_[0], []);
         prot.get(st_[0]).push([s.mover, c.abs, st_]);
       }
@@ -660,32 +686,32 @@ export class Game {
   // All step sequences using every die in `dice` (in any order).
   _gen(p, st, dice, structs, breakRoll = false, target = null) {
     const out = [];
-    const rec = (cur, remaining, steps, used) => {
+    const rec = (cur, remaining, steps, used, after) => {
       if (!remaining.length) { out.push([steps, cur]); return; }
       const d = remaining[0];
       for (const m of this.movers(p, cur)) {
         if (breakRoll && used.has(mk(m))) continue;
         if (m[0] === "hn" && cur.hunters[p] !== null) continue;
-        const r = this.step(cur, p, m, d, structs, target);
+        const r = this._stepAfter(cur, p, m, d, structs, target, after);
         if (r === null) continue;
         const [ns, s] = r;
         const mm = m[0] === "hn" ? ["h", p] : m;
         const u2 = new Set(used); u2.add(mk(mm));
-        rec(ns, remaining.slice(1), steps.concat([s]), u2);
+        rec(ns, remaining.slice(1), steps.concat([s]), u2, breakRoll ? null : this._afterGate(s, ns, structs, after));
       }
     };
     const orders = permutations(dice).sort((x, y) => {          // fixed order, so equal moves are always described the same way
       for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
       return 0;
     });
-    for (const order of orders) rec(st, order, [], new Set());
+    for (const order of orders) rec(st, order, [], new Set(), null);
     return out;
   }
 
-  _playsFrom(p, seqs, structs, kind = "normal", breakRoll = false, target = null, st0 = null, strictSix = false) {
+  _playsFrom(p, seqs, structs, kind = "normal", breakRoll = false, target = null, st0 = null, strictSix = false, freed = true) {
     const plays = [], seen = new Set();
     for (const [steps, ns] of seqs) {
-      if (!this._valid(p, steps, structs, breakRoll, target, st0, strictSix)) continue;
+      if (!this._valid(p, steps, structs, breakRoll, target, st0, strictSix, freed)) continue;
       const k = ns.key();
       if (seen.has(k)) continue;
       seen.add(k);
@@ -703,9 +729,12 @@ export class Game {
     // two-dice plays under the older six-first rule first, then the ones the newer rule adds
     // (after the 6-into-nest plays below), so older games keep their option numbers
     const seqs2 = this._gen(p, st, dice, structs);
-    const p2 = this._playsFrom(p, seqs2, structs, "normal", false, null, st, true);
+    const p2 = this._playsFrom(p, seqs2, structs, "normal", false, null, st, true, false);
     const keys2 = new Set(p2.map(pl => pl.state.key()));
-    const p2more = this._playsFrom(p, seqs2, structs, "normal", false, null, st).filter(pl => !keys2.has(pl.state.key()));
+    const p2more = this._playsFrom(p, seqs2, structs, "normal", false, null, st, false, false).filter(pl => !keys2.has(pl.state.key()));
+    // last, for the same reason: the plays the gate right frees (owner, 2027-01-01)
+    for (const pl of p2more) keys2.add(pl.state.key());
+    p2more.push(...this._playsFrom(p, seqs2, structs, "normal", false, null, st).filter(pl => !keys2.has(pl.state.key())));
     const colors = this.players[p].colors;
     const has = new Map(colors.map(c => [c, false]));
     for (const pl of p1.concat(p2, p2more)) {
@@ -797,7 +826,7 @@ export class Game {
     const targets = isBreak ? [...new Set(dec.options.map(o => o.payload.target))] : [null];
     const out = [];
     for (const target of targets) {
-      const rec = (cur, used, steps, states, movers) => {
+      const rec = (cur, used, steps, states, movers, after) => {
         if (steps.length && lens.has(steps.length)) {
           const o = legal.get(cur.key());
           if (o && o.payload.steps.length === steps.length && this._valid(p, steps, structs, isBreak, target, st0)) out.push({ steps, states, option: o, dieIdx: used });
@@ -808,15 +837,16 @@ export class Game {
           for (const m of this.movers(p, cur)) {
             if (isBreak && movers.has(mk(m))) continue;
             if (m[0] === "hn" && cur.hunters[p] !== null) continue;
-            const r = this.step(cur, p, m, d, structs, target);
+            const r = this._stepAfter(cur, p, m, d, structs, target, after);
             if (r === null) continue;
             const mm = m[0] === "hn" ? ["h", p] : m;
             const mv = new Set(movers); mv.add(mk(mm));
-            rec(r[0], used.concat([di]), steps.concat([r[1]]), states.concat([r[0]]), mv);
+            rec(r[0], used.concat([di]), steps.concat([r[1]]), states.concat([r[0]]), mv,
+              isBreak ? null : this._afterGate(r[1], r[0], structs, after));
           }
         });
       };
-      rec(st0, [], [], [], new Set());
+      rec(st0, [], [], [], new Set(), null);
     }
     return out;
   }

@@ -4,6 +4,12 @@ Versions follow `MAJOR.MINOR.PATCH`. The version lives in `package.json` and `js
 (a test keeps them equal); each release is a Git tag `v<version>` with the changelog section.
 Up to v3.0.13 the releases carried `supermensch.html`; since v3.2.0 there is no game file (online only).
 
+## v3.14.0 (2027-01-01)
+
+* **Gate right** (owner): when a 6 brings a piece in and takes a wall's or castle's piece off your gate, the
+  rest is looked at again. A piece left alone may be captured with the other die of the same throw; two left
+  of a castle are a wall: safe, but they can be passed. Each capture has its normal points, no break bonus.
+
 ## v3.13.3 (2026-12-29)
 
 * Room stats start from zero with every "Play again": they show only the new game (owner). The finished

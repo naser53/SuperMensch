@@ -1,2 +1,2 @@
 // The game version (same as package.json; a test checks). Tags are v<VERSION>; see CHANGELOG.md.
-export const VERSION = "3.13.3";
+export const VERSION = "3.14.0";
